@@ -1,27 +1,18 @@
 # AI Usage Statement
 
-Use this as a starting point if the instructor asks how AI was used. Edit it so
-it accurately reflects your own work.
+AI assistance was used as an engineering and writing assistant for this project. The assistance included project planning, implementation scaffolding, documentation drafting, LaTeX report drafting, test creation, and presentation preparation.
 
-> I used AI assistance as a software engineering and writing mentor while
-> building this project. The AI helped scaffold code, suggest tests, organize
-> documentation, and draft explanatory material. I reviewed the implementation,
-> ran the test suite, and kept the project claims modest. I did not use fake
-> citations, fake experimental results, fake Turnitin evidence, or fake GitHub
-> history. The implementation is small enough for me to explain module by module.
+The project should still be defended as my own submission only after I personally understand the code and can explain the design. The implementation is intentionally modest and explainable: it does not invent experimental results, fake citations, or claim production security.
 
-## What You Should Be Ready To Explain
+## What Must Be Personally Reviewed
 
-- Why the project is a prototype, not production software.
-- Why the risk classifier is transparent scoring, not validated ML.
-- Why SHAP is future work instead of a current claim.
-- How Argon2id and AES-GCM are used.
-- What data is stored locally.
-- What tests were run.
+- `src/cognitive_vault/crypto.py`: Argon2id and AES-GCM vault encryption.
+- `src/cognitive_vault/risk.py`: transparent site-risk features and weights.
+- `src/cognitive_vault/fatigue.py`: aggregate cognitive-state estimation.
+- `src/cognitive_vault/decision.py`: decision matrix logic.
+- `extension/`: browser-extension approval flow.
+- `report/main.tex`: all claims, citations, limitations, and conclusion.
 
-## What Not To Say
+## Honest Boundary
 
-- Do not say "AI built everything and I do not understand it."
-- Do not claim the project has validated scientific results.
-- Do not claim the code was professionally audited.
-- Do not claim citations were generated automatically without checking them.
+AI assistance does not replace understanding. In a defense, I should be able to answer why each component exists, what it does, what it does not prove, and how I would improve it.

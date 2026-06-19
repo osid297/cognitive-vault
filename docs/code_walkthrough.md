@@ -1,98 +1,77 @@
 # Code Walkthrough
 
-This file is for presentation preparation. You should be able to explain these
-files without memorizing every line.
+This document is written for presentation defense. It explains what each important file does and what you should be able to say about it.
 
 ## `src/cognitive_vault/crypto.py`
 
-- `KdfParameters`: stores Argon2id settings and salt.
-- `new_kdf_parameters()`: creates a fresh random salt.
-- `derive_key()`: derives a 32-byte key from the master password.
-- `encrypt_payload()`: serializes the vault payload and encrypts it with
-  AES-GCM.
-- `decrypt_payload()`: verifies and decrypts the vault envelope. A wrong master
-  password raises `VaultCryptoError`.
+- `KdfConfig` stores Argon2id parameters.
+- `derive_key()` converts the master password into a 256-bit key. The key is never written to disk.
+- `encrypt_document()` serializes the vault payload and encrypts it with AES-GCM.
+- `decrypt_document()` reverses the process and raises `VaultCryptoError` if the password is wrong or the file is corrupted.
 
-Main defense point: the master password and derived key are not written to disk.
+Important defense point: AES-GCM provides confidentiality and integrity. If the ciphertext is modified, decryption fails.
 
 ## `src/cognitive_vault/vault.py`
 
-- `Credential`: dataclass for one stored credential.
-- `Vault.create()`: creates a new encrypted vault file.
-- `Vault.open()`: decrypts an existing vault.
-- `Vault.save()`: re-encrypts the payload after changes.
-- `Vault.add()`: validates and stores a new credential.
-- `Vault.list_entries()`: returns entries sorted by service name.
-- `Vault.find()`: finds one credential by service, ID, or URL.
-- `Vault.protected_domains()`: extracts saved domains for look-alike detection.
-- `generate_password()`: creates a random password with mixed character types.
+- `Vault.create()` creates an empty encrypted vault.
+- `Vault.open()` decrypts an existing vault.
+- `add_entry()` validates input, normalizes the URL, adds the entry, and saves the encrypted file.
+- `find_candidates()` matches the current hostname to stored credential hostnames.
+- `autofill_payload()` returns the first matching credential only after the decision layer approves it.
 
-Main defense point: the vault is real and encrypted, but it is not production
-software.
+Important defense point: the vault object is only available in memory after unlock.
 
 ## `src/cognitive_vault/risk.py`
 
-- `analyze_url()`: main risk-classifier function.
-- `_lexical_features()`: checks URL/domain features such as Punycode, digits,
-  hyphens, length, and subdomain depth.
-- `_domain_similarity_feature()`: compares the analyzed domain with saved vault
-  domains using sequence similarity and edit distance.
-- `_tls_features()`: optionally checks TLS certificate validity, age, and expiry.
-- `_tier()`: maps the numeric score to Low, Medium, High, or Critical.
+- Extracts local features such as HTTPS usage, IP hostnames, punycode, digits, hyphen density, suspicious TLDs, login keywords, protected-domain similarity, and optional TLS certificate signals.
+- Uses a transparent linear scoring model.
+- Produces feature contributions so the user can see why the score changed.
 
-Main defense point: this is an explainable scoring classifier, not a validated
-ML model.
+Important defense point: this is not presented as a trained production phishing detector. It is a calibrated explainable model for a research prototype.
 
 ## `src/cognitive_vault/fatigue.py`
 
-- `TypingSample`: one typing measurement.
-- `save_baseline_sample()`: stores aggregate speed and typo metrics locally.
-- `assess_sample()`: compares a new sample with the baseline.
-- `make_sample()`: creates a sample from a phrase, typed text, and elapsed time.
+- Stores only aggregate baseline values, not raw text or mouse paths.
+- `update_baseline()` updates a running mean.
+- `assess_fatigue()` compares a current sample with the baseline and returns `Fresh`, `Routine`, or `Fatigued`.
 
-Main defense point: the estimator stores aggregate metrics and should be treated
-as weak context, not medical or psychological diagnosis.
+Important defense point: the privacy-sensitive part is kept local and summarized.
 
 ## `src/cognitive_vault/decision.py`
 
-- `Decision`: action, severity, and explanation.
-- `decide()`: deterministic matrix combining risk tier and cognitive state.
+- `decide_autofill()` combines risk tier, fatigue state, and credential matching.
+- It returns an action, whether autofill is allowed, whether confirmation/review is needed, and rationale text.
 
-Main defense point: the matrix adds friction when risk or fatigue rises.
+Important defense point: the matrix is simple enough to inspect and explain.
 
-## `src/cognitive_vault/cli.py`
+## `src/cognitive_vault/server.py`
 
-- `build_parser()`: defines all CLI commands.
-- `cmd_init()`: creates a vault.
-- `cmd_add()`: adds a credential.
-- `cmd_list()`: lists stored services.
-- `cmd_get()`: displays one credential.
-- `cmd_analyze()`: prints URL risk analysis.
-- `cmd_decide()`: prints risk analysis and decision matrix result.
-- `cmd_fatigue_calibrate()`: records a baseline sample.
-- `cmd_fatigue_assess()`: estimates Fresh, Routine, or Fatigued.
+- Serves the dashboard and local API.
+- Keeps state for the unlocked vault and the current fatigue profile.
+- Implements extension endpoints:
+  - `/api/extension/decision`
+  - `/api/extension/autofill`
 
-Main defense point: the CLI keeps the prototype transparent and easy to demo.
-
-## `src/cognitive_vault/web.py`
-
-- `CognitiveVaultHandler`: local HTTP handler for the dashboard and JSON API.
-- `/api/vault/init`: creates a vault.
-- `/api/vault/add`: adds one credential.
-- `/api/vault/list`: lists stored entries without exposing passwords.
-- `/api/risk/analyze`: returns site risk analysis as JSON.
-- `/api/fatigue/calibrate`: stores one aggregate baseline sample.
-- `/api/fatigue/assess`: returns Fresh, Routine, or Fatigued.
-- `/api/decision`: combines risk and state into one action.
-
-Main defense point: the UI is a thin local layer over the same tested modules,
-not a separate implementation.
+Important defense point: the browser extension does not directly read the vault file. It asks the local decision API.
 
 ## `src/cognitive_vault/web_assets/`
 
-- `index.html`: dashboard structure and tabs.
-- `app.css`: responsive visual design.
-- `app.js`: browser-side API calls and result rendering.
+- `index.html` defines the dashboard sections.
+- `styles.css` provides the visual layout.
+- `app.js` calls the API and computes browser-side behavior samples.
 
-Main defense point: the dashboard is local-only and does not use remote
-telemetry or third-party APIs.
+Important defense point: the UI is not just decoration. It demonstrates and explains the system behavior.
+
+## `extension/`
+
+- `manifest.json` defines the browser extension.
+- `popup.js` asks the local backend for decisions and autofill.
+- `content.js` detects login fields and fills them only after approval.
+
+Important defense point: broad extension permissions are a prototype limitation and are documented.
+
+## `tests/`
+
+- `test_crypto_vault.py` checks encryption/decryption and vault persistence.
+- `test_risk_fatigue_decision.py` checks URL risk calibration and the high-risk/fatigued block case.
+- `test_server_api.py` starts the API server on a random port and tests the create/add/decision flow.

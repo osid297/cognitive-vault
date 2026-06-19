@@ -1,164 +1,158 @@
-\documentclass[conference]{IEEEtran}
+\documentclass[11pt,a4paper]{article}
 
+\usepackage[margin=2.4cm]{geometry}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
-\usepackage{cite}
-\usepackage{url}
-\usepackage{graphicx}
 \usepackage{booktabs}
+\usepackage{hyperref}
 \usepackage{listings}
+\usepackage{xcolor}
 
-\title{CognitiveVault: A Local Cognitive Cyber Defense Prototype for Risk-Aware Password Management}
-
-\author{
-\IEEEauthorblockN{Student Name}
-\IEEEauthorblockA{Department / University\\
-Email: student@example.com}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  citecolor=blue,
+  urlcolor=blue
 }
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  columns=fullflexible
+}
+
+\title{CognitiveVault: A Local Cognitive Cyber Defense Password Manager Prototype}
+\author{Student Project for Dr. Enis Karaarslan's Course}
+\date{June 2026}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-Password managers reduce the cognitive burden of remembering many unique
-passwords, but they may still assist users in risky login contexts. This project
-presents CognitiveVault, a local research prototype that combines encrypted
-vault storage, explainable website risk scoring, a lightweight cognitive-load
-estimate, and a decision matrix for adding security friction. The prototype uses
-Argon2id for master-password key derivation and AES-GCM for authenticated vault
-encryption. It does not claim to be a production password manager or a validated
-phishing detector. Instead, it demonstrates how contextual security decisions
-can be implemented and inspected in a small, local system.
+Password managers reduce the burden of remembering many unique passwords, but they can still release credentials in risky moments. This project implements CognitiveVault, a local-only prototype that places an adaptive decision layer between an encrypted vault and autofill. The prototype combines an Argon2id and AES-GCM encrypted vault, a transparent local site-risk model, an aggregate cognitive-state estimator, and a rule-based decision matrix. A browser dashboard and a Manifest V3 extension demonstrate how the system can allow, confirm, delay, or block autofill depending on website risk and user state. The work is presented as a functional research prototype rather than a validated production password manager.
 \end{abstract}
 
 \section{Introduction}
 
-Password managers help users avoid password reuse and reduce memorization
-burden. Prior work has also shown that autofill behavior can create security
-risks when password managers make unsafe decisions around web origins
-\cite{silver2014password}. A password manager can still create risk when it
-offers the same autofill behavior for a legitimate domain and a suspicious
-look-alike domain. This project explores a human-centric security question: can
-a password manager prototype use website risk and user state to decide when to
-add friction?
+Password managers help users avoid password reuse and weak memorized secrets, but they also concentrate trust in the master password and in the autofill policy. Prior work has shown that password-manager autofill behavior can create security risks when a manager releases credentials too easily \cite{silver2014password}. Phishing research also shows that users can miss important security cues \cite{dhamija2006why}, while browser warning studies show that warning design and user behavior are not trivial problems \cite{akhawe2013alice}.
 
-The implemented system, CognitiveVault, is a local prototype with a command-line
-interface and a browser dashboard. It contains four components: an encrypted
-vault, a site risk classifier, a cognitive-load estimator, and a decision
-matrix. The goal is not to replace commercial password managers, but to
-demonstrate an architecture where autofill decisions are not blind to context.
+The goal of this project is to explore a small extension to a password manager: before autofill, the system should ask whether the current website and current user state are suitable for releasing a secret. CognitiveVault therefore implements a local encrypted vault, a site-risk classifier, a cognitive-load estimator, and a decision matrix. The project is intentionally modest: it demonstrates architecture and behavior, not a measured reduction in phishing success.
 
 \section{Related Work}
 
-Silver et al. studied password managers and showed that autofill policies can
-have security consequences \cite{silver2014password}. This motivates treating
-autofill as a security decision instead of only a convenience feature.
+Argon2 is standardized in RFC 9106 as a memory-hard password hashing function \cite{rfc9106}. This matters for a password-manager master password because offline guessing should be made expensive. For authenticated encryption, this project uses AES-GCM, whose mode is specified by NIST SP 800-38D \cite{nist80038d}. Current NIST digital identity guidance also treats authentication and authenticator management as a risk-sensitive system problem rather than only a password-format problem \cite{nist80063b4}.
 
-For the cryptographic layer, Argon2 is standardized in RFC 9106. The RFC
-describes Argon2 as a memory-hard function and recommends Argon2id for practical
-password hashing settings \cite{rfc9106}. NIST SP 800-38D specifies GCM as an
-authenticated encryption mode for approved block ciphers \cite{dworkin2007gcm}.
-NIST SP 800-63B-4 provides current digital identity guidance for authentication
-and authenticator management \cite{nist80063b4}.
-
-For phishing and human factors, Dhamija et al. showed that phishing attacks can
-succeed because users miss or misunderstand security indicators
-\cite{dhamija2006phishing}. Akhawe and Felt later measured browser warning
-effectiveness at large scale and found that warning behavior depends strongly on
-warning type and user experience \cite{akhawe2013warningland}. More recent work
-has examined workload and phishing susceptibility, showing that user state and
-task context can change security-relevant behavior \cite{zhuo2024workload}.
+Silver et al. studied password-manager attacks and defenses, including differences in autofill policies \cite{silver2014password}. Their work motivates treating autofill as a security decision instead of a simple convenience feature. Dhamija et al. studied why phishing works and showed that deceptive websites can defeat ordinary user inspection \cite{dhamija2006why}. Akhawe and Felt studied browser security warnings at large scale and found that warning behavior depends on context and presentation \cite{akhawe2013alice}. More recently, Zhuo et al. studied workload and phishing susceptibility, finding that mental workload changes attention-related behavior even though the measured effect on clicking was nuanced \cite{zhuo2024workload}. This supports the project idea that human state is relevant, while also warning against overclaiming.
 
 \section{Methodology}
 
-The project uses a design-and-build methodology. Instead of conducting a user
-study, it implements the proposed architecture and evaluates it through
-functional tests and demonstration scenarios. All sensitive data is kept local.
-The system avoids remote reputation APIs so that vault data and fatigue metrics
-do not need to leave the device.
+CognitiveVault was built as a local prototype with four core questions:
+
+\begin{enumerate}
+  \item Can a vault be encrypted locally with a modern password-based key derivation function?
+  \item Can website risk be represented with explainable local features?
+  \item Can cognitive state be estimated without sending raw behavior data away from the device?
+  \item Can these signals be combined into an understandable autofill decision?
+\end{enumerate}
+
+The design avoids cloud synchronization and remote telemetry. It stores the encrypted vault file and the aggregate fatigue-baseline file under the local \path{data/} directory. This directory is excluded from Git. Claims about cryptographic primitives and prior work are cited. Claims about the implementation are based on the source code and tests in the repository.
 
 \section{Implementation}
 
 \subsection{Cryptographic Foundation}
 
-The vault is stored as an encrypted JSON envelope. The master password is used
-only to derive a session key with Argon2id. The derived key encrypts the vault
-payload using AES-256-GCM. The Argon2id parameters in the prototype use 64 MiB
-of memory, 3 iterations, 4 lanes, a 128-bit salt, and a 256-bit derived key,
-matching the memory-constrained option described in RFC 9106 \cite{rfc9106}.
-AES-GCM was selected because it provides authenticated encryption, protecting
-both confidentiality and integrity \cite{dworkin2007gcm}.
+The file \texttt{src/cognitive\_vault/crypto.py} implements the vault crypto layer. The master password is converted into a 256-bit key with Argon2id. Each vault encryption uses a random salt and a random 96-bit AES-GCM nonce. The encrypted file stores the KDF parameters, salt, nonce, and ciphertext, but not the master password or derived key.
 
-\subsection{Site Risk Classifier}
+AES-GCM is used because it gives authenticated encryption. If the ciphertext or metadata is tampered with, decryption fails instead of returning corrupted plaintext. The project uses the \texttt{cryptography} library rather than custom cryptographic code.
 
-The risk classifier analyzes a URL and produces a score from 0 to 100. The
-features include HTTPS usage, IP-address hosts, Punycode, domain length, digit
-and hyphen counts, subdomain depth, similarity to protected domains already
-stored in the vault, and optional TLS certificate checks. The output includes
-per-feature contributions so the user can see why a site was classified as
-risky.
+\subsection{Vault Model}
 
-\subsection{Cognitive-Load Estimator}
+The file \texttt{src/cognitive\_vault/vault.py} implements vault creation, unlock, entry storage, hostname matching, and autofill payload preparation. The vault only returns credentials after it has been unlocked and after the decision layer permits release.
 
-The prototype uses a local typing task. During calibration, it stores aggregate
-metrics such as characters per second and typo rate. During assessment, it
-compares the current sample against the local baseline and classifies the state
-as Fresh, Routine, or Fatigued. This is only a prototype signal and is not
-claimed as a validated fatigue detector.
+\subsection{Site-Risk Model}
+
+The file \texttt{src/cognitive\_vault/risk.py} implements a transparent linear model. It extracts local features from the URL and, optionally, TLS certificate metadata. The model includes HTTPS usage, IP-literal hostnames, punycode, digit ratio, hyphen density, subdomain depth, suspicious top-level domains, credential-related keywords, protected-domain similarity, brand-token placement, and TLS certificate signals.
+
+The score is computed as:
+
+\[
+  score = \sigma \left( b + \sum_i w_i x_i \right)
+\]
+
+where \(x_i\) is a feature value, \(w_i\) is its weight, \(b\) is the intercept, and \(\sigma\) is the logistic function. Because the model is linear, every explanation is exact: the contribution is \(w_i x_i\). I did not implement SHAP because the current model does not need an approximate explainer.
+
+\subsection{Cognitive-State Estimator}
+
+The file \texttt{src/cognitive\_vault/fatigue.py} implements the cognitive-state estimator. The dashboard computes aggregate values for typing speed, typo rate, correction rate, reaction latency, and mouse jitter. The backend updates a running local baseline and classifies the current state as \textit{Fresh}, \textit{Routine}, or \textit{Fatigued}. Raw typed text and raw mouse paths are not stored by the backend.
 
 \subsection{Decision Matrix}
 
-The decision matrix combines the risk tier and cognitive state. Low risk can
-allow autofill, medium risk can require confirmation, high risk can require
-manual review, and critical risk can block autofill. If the user is fatigued,
-the same risk tier leads to stronger friction.
+The file \texttt{src/cognitive\_vault/decision.py} combines the site-risk tier, cognitive-state class, and credential matching result. Table \ref{tab:matrix} shows the main behavior.
 
-\subsection{Local Dashboard}
+\begin{table}[h]
+\centering
+\begin{tabular}{llll}
+\toprule
+Risk & Fresh & Routine & Fatigued \\
+\midrule
+Low & allow & allow & confirm \\
+Medium & confirm & confirm & cooldown \\
+High & extra friction & cooldown & block/review \\
+Critical & block/review & block/review & block/review \\
+\bottomrule
+\end{tabular}
+\caption{Autofill decision matrix used by the prototype.}
+\label{tab:matrix}
+\end{table}
 
-The browser dashboard is served by a local Python HTTP server and calls JSON API
-endpoints for vault creation, credential insertion, URL risk analysis, fatigue
-calibration, fatigue assessment, and decision-matrix evaluation. The dashboard
-does not replace the core modules; it is a presentation layer over the same
-Python implementation used by the command-line interface.
+\subsection{Dashboard and Extension}
 
-\section{Results and Demo}
+The local server in \texttt{src/cognitive\_vault/server.py} serves a dashboard and JSON API on \texttt{127.0.0.1}. The dashboard demonstrates vault creation, URL analysis, cognitive assessment, and decision evaluation. The \texttt{extension/} folder contains a Manifest V3 browser extension. The popup asks the local API for a decision, and the content script fills detected login fields only after local approval.
 
-The implementation was tested with unit tests for encryption/decryption, wrong
-password rejection, vault persistence, URL risk scoring, fatigue classification,
-decision mapping, web helper serialization, and HTTP API behavior. The final
-local test run passed 13 tests. The demo scenario uses the local browser
-dashboard to store a normal domain and then analyze a look-alike HTTP domain.
-The system reports higher risk because the URL lacks HTTPS and is similar to a
-protected domain.
+\section{Results and Demonstration}
 
-In the observed demo, the normal HTTPS URL was classified as Low with a score
-of 2/100. The look-alike HTTP URL was classified as Critical with a score of
-84/100. When this Critical site risk was combined with the Fatigued user state,
-the decision matrix returned the action \texttt{block\_and\_cooldown}.
+The result is a working prototype with the following demonstrated behaviors:
+
+\begin{itemize}
+  \item A vault can be created, saved, reopened, and decrypted with the correct master password.
+  \item Decryption fails with the wrong password.
+  \item A trusted domain such as \texttt{https://github.com/login} scores lower than a lookalike such as \texttt{https://githab.com/login} when \texttt{github.com} is a protected domain.
+  \item A high-risk site combined with a fatigued state causes the decision matrix to block autofill and queue review.
+  \item The local API supports a browser-extension decision and autofill flow.
+\end{itemize}
+
+The automated test command was:
+
+\begin{lstlisting}
+python -m pytest -q
+\end{lstlisting}
+
+At the time of writing, the test suite contains five tests and passes locally. These tests are functional checks, not security proofs.
 
 \section{Limitations}
 
-This prototype has important limitations. It is not a browser extension and
-does not perform real autofill. The browser dashboard is a localhost
-demonstration interface, not a hardened web application. The risk classifier is
-a transparent scoring model, not a validated machine-learning model. The
-cognitive-load estimator is based on a simple typing task and may confuse
-fatigue with stress, keyboard changes, language differences, or temporary motor
-issues. TLS certificate features are useful context but do not prove that a
-website is malicious. The vault does not include production features such as
-secure recovery, platform keychain integration, memory locking, password
-sharing, synchronization, or professional security review.
+This project has important limitations:
 
-\section{Conclusion and Future Work}
+\begin{itemize}
+  \item The site-risk model is not trained on a large phishing dataset and has not been evaluated against a benchmark.
+  \item The cognitive estimator is rule-based and has not been validated with a user study or clinical fatigue measurement.
+  \item The extension uses broad permissions for demonstration and is not production-ready.
+  \item The local API is designed for a single-user localhost demo and does not implement API authentication.
+  \item The vault does not implement secure recovery, cloud sync, mobile support, hardware-backed keys, secure memory wiping, or independent cryptographic audit.
+  \item The implementation does not prove that adaptive friction reduces phishing success. That would require a controlled study.
+  \item Real credentials should not be stored in the prototype.
+\end{itemize}
 
-CognitiveVault demonstrates a local architecture for risk-aware password
-management. Its main contribution is connecting vault security, explainable site
-risk, user state, and a decision matrix in one working prototype. Future work
-could add a browser extension, a real labeled phishing dataset, a trained local
-model with SHAP explanations, a longer user study, and stronger platform
-security hardening.
+\section{Future Work}
 
-\bibliographystyle{IEEEtran}
+Future work should replace the calibrated risk model with a trained and evaluated phishing classifier, reduce extension permissions, add password generation, add hardware-backed key support, and run a user study that measures whether adaptive autofill friction changes risky behavior. A production design would also need a professional security audit and a careful recovery model.
+
+\section{Conclusion}
+
+CognitiveVault demonstrates a practical local architecture for cognitive-aware password-manager autofill. The project combines standard cryptographic building blocks with a transparent risk model, aggregate user-state estimation, and an explainable decision matrix. The prototype does not claim production security or scientific validation, but it shows how a password manager can move from blind autofill toward context-aware credential release.
+
+\bibliographystyle{unsrt}
 \bibliography{references}
 
 \end{document}

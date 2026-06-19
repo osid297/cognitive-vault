@@ -2,105 +2,58 @@
 
 ## One-Minute Explanation
 
-CognitiveVault is a local password manager research prototype with both a CLI
-and a browser dashboard. It encrypts a vault using Argon2id and AES-GCM,
-analyzes login URLs for risk, estimates user fatigue from local typing behavior,
-and uses a decision matrix to decide whether autofill should be allowed,
-confirmed, delayed, or blocked.
+CognitiveVault is a local password-manager prototype with an adaptive autofill gate. It stores demo credentials in an encrypted vault. Before autofill, it analyzes the target website, estimates whether the user appears fresh, routine, or fatigued, and uses a decision matrix to allow, confirm, delay, or block credential release.
 
-## What You Must Be Able to Explain
+## What Makes It Different
 
-- Argon2id is used to derive a key from the master password.
-- AES-GCM provides confidentiality and integrity for the vault payload.
-- The master password is never stored.
-- The vault file is local-only.
-- Site risk is based on visible/local features, not a remote reputation API.
-- Explanations are feature contributions, not SHAP values.
-- The fatigue estimator stores aggregate metrics, not raw behavioral logs.
-- The decision matrix is deterministic and easy to audit.
+Most password-manager demos focus only on vault encryption. This project keeps that foundation but adds context. The risky moment is not only "can an attacker decrypt the vault?" It is also "will the software release the right credential to the wrong page while the user is inattentive?"
 
-## Likely Questions and Honest Answers
+## Likely Questions And Answers
 
-### Why not PBKDF2?
+### Why Argon2id?
 
-PBKDF2 is still used, but Argon2id is more suitable for password hashing because
-it is memory-hard. That makes large-scale GPU/ASIC guessing more expensive.
+Argon2id is designed to be memory-hard, which makes large-scale guessing more expensive than simple fast hashes. I used the implementation from `cryptography`, with a random salt per vault encryption.
 
-### Is this a real password manager?
+### Why AES-GCM?
 
-It is a working local vault prototype, but not production software. It can
-create, encrypt, decrypt, and manage credentials, but it does not integrate with
-a browser or operating-system keychain.
+AES-GCM gives authenticated encryption. That means the vault content is encrypted and tampering is detected during decryption.
 
-### Where is the machine learning model?
+### Is your risk model machine learning?
 
-In this MVP I did not claim a validated ML model. I implemented a transparent
-risk-scoring classifier because I did not have a reliable labeled phishing
-dataset within the deadline. A future version could train a local model and use
-SHAP for explanations.
+It is a transparent linear model with calibrated weights. I describe it as ML-style or model-based, not as a validated trained classifier. I chose this because I can explain every feature and contribution in a strict evaluation.
 
-### Why is avoiding fake ML important?
+### Why did you not implement SHAP?
 
-Because a classifier trained on synthetic labels would look impressive but would
-not prove real detection ability. For a research project, it is better to be
-honest about the prototype boundary.
+SHAP is valuable for explaining complex models, but this prototype uses a transparent model where the contribution is exactly `feature_value * weight`. Adding SHAP without a real trained model would be unnecessary and possibly misleading.
 
-### What data leaves the device?
+### How is fatigue measured?
 
-No vault data or fatigue data is sent anywhere. The optional TLS certificate
-check connects to the target host because that is how certificate inspection
-works, but there is no third-party telemetry API.
+The UI computes aggregate signals: typing characters per second, typo markers, backspace/correction rate, reaction latency, and mouse jitter. The backend compares those values against a local baseline.
 
-### What fatigue data is stored?
+### Is this privacy-safe?
 
-Only aggregate metrics such as typing speed and typo rate. The current code does
-not store raw typed text in the baseline file.
+It is privacy-conscious but not magically privacy-perfect. It does not upload behavior data or store raw keystrokes. It stores aggregate baseline metrics locally. The report lists this data as sensitive.
 
-### Can the fatigue estimator be wrong?
+### What happens if the model is wrong?
 
-Yes. It is a weak signal. It may misclassify stress, keyboard changes, injury,
-or language differences as fatigue. That is why it should add friction, not lock
-users out permanently.
+The decision matrix is conservative. Suspicious cases add friction or block autofill; low-risk cases can proceed. In production, false positives and false negatives would require user studies and careful tuning.
 
-### Why a CLI instead of a browser extension?
+### Can this replace Bitwarden or KeePass?
 
-A CLI makes the prototype finishable and transparent. The research contribution
-is the decision logic. Browser autofill integration would add a lot of platform
-complexity and security review requirements.
+No. It is a research prototype to demonstrate a security idea. Real managers need audited cryptography, recovery design, synchronization, secure memory handling, platform integration, and long-term maintenance.
 
-### What happens if the master password is forgotten?
+### What is the main technical achievement?
 
-The vault cannot be decrypted. This is normal for zero-knowledge local
-encryption, but it is a usability limitation.
+The full loop works: vault creation, encrypted persistence, URL risk analysis, cognitive-state estimation, decision-making, dashboard visualization, API endpoints, and browser-extension autofill gating.
 
-### What are the most important limitations?
+### What would you improve first?
 
-No browser integration, no validated phishing dataset, no real user study, no
-memory-hard parameter tuning for all devices, no security audit, and no secure
-recovery mechanism.
+I would replace the calibrated risk model with a trained and evaluated phishing classifier, add a proper browser-extension permission model, and run a small user study to measure whether adaptive friction reduces risky autofill.
 
-### Did AI write the project?
+## Code Defense Checklist
 
-You can say: I used AI assistance as a coding and writing mentor, but I reviewed
-the code, ran tests, and I can explain each component. I did not use fake
-citations, fake results, or fake commit history.
-
-## Strict Evaluator Traps
-
-- Do not say it "prevents phishing." Say it "adds risk-aware friction."
-- Do not say it "uses SHAP" unless you actually add SHAP.
-- Do not say it is "zero knowledge" in a commercial-cloud sense. Say the local
-  vault does not store the master password or derived key.
-- Do not claim fatigue detection is scientifically validated.
-- Do not claim TLS certificate age alone proves maliciousness.
-
-## Short Code Map
-
-- `crypto.py`: derives encryption keys and encrypts/decrypts vault payloads.
-- `vault.py`: validates and stores credential entries.
-- `risk.py`: extracts site risk features and calculates risk tier.
-- `fatigue.py`: stores local baseline samples and estimates cognitive state.
-- `decision.py`: maps risk plus state to action.
-- `cli.py`: user-facing commands.
-- `web.py`: local dashboard server and JSON API.
-- `web_assets/`: HTML, CSS, and JavaScript for the dashboard.
+- Be able to open `crypto.py` and explain Argon2id plus AES-GCM.
+- Be able to open `risk.py` and show the feature weights and contribution calculation.
+- Be able to open `fatigue.py` and explain that only aggregate metrics are stored.
+- Be able to open `decision.py` and explain the matrix.
+- Be able to show the extension calling the local API before filling fields.

@@ -1,205 +1,147 @@
 # CognitiveVault
 
-Repository: https://github.com/osid297/cognitive-vault
+CognitiveVault is a local-only research prototype for a cognitive cyber defense password manager. It keeps a small encrypted password vault on the user's machine, scores website risk before autofill, estimates the user's current cognitive state from aggregate behavior signals, and applies a decision matrix that can allow, delay, confirm, or block autofill.
 
-CognitiveVault is a local research prototype for a password manager that adds
-context-aware defenses around ordinary vault storage. It combines four parts:
+This is a course project prototype, not production password-manager software. Use only demo credentials.
 
-1. an encrypted local vault,
-2. a site risk classifier,
-3. a small cognitive-load estimator, and
-4. a decision matrix that decides whether autofill should be allowed, delayed,
-   confirmed, or blocked.
+## What Is Implemented
 
-The project is intentionally modest. It is not a production password manager,
-not a browser extension, and not a validated phishing detector. It is a working
-prototype built to explore the idea that a password manager should consider
-both website risk and user state before helping with a login.
+- Encrypted local vault using Argon2id key derivation and AES-256-GCM authenticated encryption.
+- Transparent local site-risk classifier with explainable per-feature contributions.
+- Aggregate cognitive-load estimator using typing speed, correction rate, typo rate, reaction latency, and mouse jitter.
+- Decision matrix that combines site risk, cognitive state, and credential matching.
+- Browser dashboard at `http://127.0.0.1:8765/`.
+- Manifest V3 browser extension prototype that asks the local API before autofill.
+- Tests for crypto, vault persistence, risk scoring, fatigue estimation, decision behavior, and API flow.
+- LaTeX report source, defense briefing, and demo script.
 
-## Why This Project Exists
+## Architecture
 
-Traditional password managers reduce the burden of remembering many passwords,
-but they often treat all login contexts similarly. A familiar bank domain and a
-new typo-squatting domain can both trigger the same kind of autofill behavior.
-CognitiveVault asks a research question:
+```mermaid
+flowchart LR
+    UI["Dashboard UI"] --> API["Local API on 127.0.0.1"]
+    EXT["Browser Extension"] --> API
+    API --> VAULT["Encrypted Vault"]
+    API --> RISK["Site Risk Model"]
+    API --> FATIGUE["Cognitive State Estimator"]
+    RISK --> MATRIX["Decision Matrix"]
+    FATIGUE --> MATRIX
+    VAULT --> MATRIX
+    MATRIX --> EXT
+```
 
-> Can a local password manager prototype add useful security friction when the
-> site looks suspicious or the user appears cognitively overloaded?
+The design is intentionally local. The vault file and fatigue baseline are written under `data/`, which is ignored by Git. No telemetry or behavioral samples are sent to a remote server.
 
-## Features
-
-- Local vault encryption with Argon2id key derivation and AES-256-GCM.
-- Master password is never stored; the encryption key is derived per session.
-- Credentials are stored only inside an encrypted JSON vault file.
-- Local site risk analysis using URL, lexical, domain-similarity, and optional
-  TLS certificate features.
-- Explainable risk output using per-feature contributions.
-- Local cognitive-load calibration and assessment using typing speed and typo
-  rate. Only aggregate metrics are stored.
-- Decision matrix combining site risk and cognitive state.
-- CLI interface that is easy to demo and inspect.
-- Local browser dashboard for a visual demo.
-- Unit tests for crypto, risk scoring, fatigue scoring, and decision logic.
-
-## What Is Not Implemented
-
-- No browser extension autofill integration.
-- No cloud synchronization.
-- No telemetry or remote analytics.
-- No validated machine-learning model.
-- No SHAP library integration. The current prototype uses transparent additive
-  feature contributions. SHAP is listed as future work because it requires a
-  real labeled dataset and a trained local model.
-
-## Installation
+## Quick Start
 
 Use Python 3.11 or newer.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -U pip
-python -m pip install -e .
+python -m pip install -e .[dev]
+python -m cognitive_vault.cli serve --port 8765
 ```
 
-If you are using the bundled Codex Python on this machine, replace `python`
-with:
+If you are using the bundled runtime inside Codex:
 
 ```powershell
-& 'C:\Users\osid-\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe'
+& 'C:\Users\osid-\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe' -m pip install -e .[dev]
+& 'C:\Users\osid-\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe' -m cognitive_vault.cli serve --port 8765
 ```
 
-## Quick Demo
-
-### Browser UI
-
-Start the local dashboard:
-
-```powershell
-$env:PYTHONPATH='src'
-& 'C:\Users\osid-\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe' -m cognitive_vault.web
-```
-
-Open:
+Then open:
 
 ```text
 http://127.0.0.1:8765/
 ```
 
-The dashboard has tabs for the encrypted vault, site risk analysis, cognitive
-state, and the decision matrix.
+## Demo Flow
 
-### CLI
+1. Create a vault with a demo master password.
+2. Add the default demo credential for `http://127.0.0.1:8765/demo/login`.
+3. Analyze `https://github.com/login` and then `https://githab.com/login`.
+4. Type in the cognitive probe, run the reaction test, and assess the state.
+5. Evaluate the decision matrix for the demo login and a suspicious URL.
+6. Load the `extension/` folder as an unpacked browser extension.
+7. Open `http://127.0.0.1:8765/demo/login` and request autofill from the extension popup.
 
-Create a vault:
+## Browser Extension
 
-```powershell
-cognitive-vault init --vault demo.vault.json
-```
+The extension is a prototype in `extension/`.
 
-Add a credential:
+- `popup.js` calls `/api/extension/decision` and `/api/extension/autofill`.
+- `content.js` detects username/password fields and fills them only after local approval.
+- Confirm-level decisions require the user to click the extension's explicit confirmation button before credentials are released.
+- `manifest.json` uses broad match permissions for demonstration. This is listed as a limitation, not a production recommendation.
 
-```powershell
-cognitive-vault add --vault demo.vault.json --service "Example Bank" --url https://example.com --username student@example.com
-```
+## Development Commands
 
-List saved services:
-
-```powershell
-cognitive-vault list --vault demo.vault.json
-```
-
-Analyze a suspicious URL against the saved vault domains:
+Run tests:
 
 ```powershell
-cognitive-vault analyze --vault demo.vault.json --url http://examp1e.com/login
+python -m pytest -q
 ```
 
-Run a fatigue calibration sample:
+Analyze one URL from the CLI:
 
 ```powershell
-cognitive-vault fatigue calibrate
+python -m cognitive_vault.cli risk https://githab.com/login --protected-domain github.com
 ```
 
-Assess current state:
+Classify one cognitive sample:
 
 ```powershell
-cognitive-vault fatigue assess
+python -m cognitive_vault.cli fatigue --typing-cps 1.2 --typo-rate 0.2 --correction-rate 0.25 --reaction-ms 1200 --mouse-jitter 24
 ```
 
-Combine risk and cognitive state:
-
-```powershell
-cognitive-vault decide --vault demo.vault.json --url http://examp1e.com/login --state fatigued
-```
-
-## Testing
-
-```powershell
-python -m unittest discover -s tests
-```
-
-Current local verification covers vault crypto, wrong-password failure, vault
-persistence, risk scoring, fatigue scoring, decision mapping, web JSON helpers,
-and the HTTP API flow.
-
-## Presentation
-
-An editable PowerPoint defense deck is generated at:
-
-```text
-outputs/CognitiveVault_Defense.pptx
-```
-
-Rebuild it with:
-
-```powershell
-& 'C:\Users\osid-\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe' tools\build_presentation.mjs
-```
-
-The release package is available at:
-
-```text
-https://github.com/osid297/cognitive-vault/releases/tag/v0.1.0-research-prototype
-```
-
-## Architecture
+## Folder Structure
 
 ```text
 src/cognitive_vault/
-  cli.py          command-line interface
-  web.py          local HTTP server and JSON API
-  crypto.py       Argon2id + AES-GCM encryption helpers
-  vault.py        encrypted vault service
-  risk.py         site risk feature extraction and scoring
-  fatigue.py      local baseline and cognitive-state estimator
-  decision.py     risk/state decision matrix
-  util.py         shared helpers
-  web_assets/     browser dashboard files
-tools/
-  build_presentation.mjs  repeatable PowerPoint deck generator
+  crypto.py        Argon2id and AES-GCM helpers
+  vault.py         encrypted vault model
+  risk.py          transparent local URL risk model
+  fatigue.py       aggregate cognitive-state estimator
+  decision.py      autofill decision matrix
+  server.py        local HTTP API and dashboard server
+  web_assets/      dashboard HTML/CSS/JS
+extension/         Manifest V3 extension prototype
+tests/             automated tests
+docs/              project, demo, and defense documentation
+report/            LaTeX report source
+tools/             artifact-generation scripts
 ```
 
-## Security Notes
+## Limitations
 
-This project is a research prototype. It uses modern primitives, but production
-password managers require far more engineering: hardened memory handling,
-browser integration audits, secure update channels, recovery flows, side-channel
-analysis, platform keychain integration, and professional security review.
+- The site-risk model is a transparent calibrated prototype, not a validated phishing-detection model.
+- The cognitive estimator is rule-based and uses aggregate local metrics; it has not been validated with human-subject data.
+- The extension is suitable for demonstration only and should not be used with real accounts.
+- The local API has no user authentication because it is scoped to a single-user localhost demo.
+- The vault does not implement synchronization, secure memory wiping, hardware-backed keys, or recovery.
+- SHAP is not implemented. Instead, the project uses exact feature contributions from a transparent linear model.
 
-## GitHub Repository Settings
+## Academic References Used In The Report
 
-Suggested GitHub description:
+- RFC 9106: Argon2 Memory-Hard Function for Password Hashing and Proof-of-Work Applications.
+- NIST SP 800-38D: Recommendation for Block Cipher Modes of Operation: Galois/Counter Mode.
+- NIST SP 800-63B-4: Digital Identity Guidelines: Authentication and Authenticator Management.
+- Silver, Jana, Boneh, Chen, and Jackson, "Password Managers: Attacks and Defenses," USENIX Security 2014.
+- Dhamija, Tygar, and Hearst, "Why Phishing Works," CHI 2006.
+- Akhawe and Felt, "Alice in Warningland," USENIX Security 2013.
+- Zhuo et al., "The Impact of Workload on Phishing Susceptibility," USEC 2024.
 
-> Local cognitive cyber defense password manager prototype with encrypted vault,
-> explainable site risk scoring, fatigue-aware decisions, and no cloud telemetry.
+## GitHub Metadata
+
+Suggested repository description:
+
+```text
+Local cognitive cyber defense password manager prototype with encrypted vault, explainable site-risk scoring, fatigue estimation, and adaptive autofill.
+```
 
 Suggested topics:
 
-`password-manager`, `cybersecurity`, `argon2id`, `aes-gcm`, `phishing-defense`,
-`human-centric-security`, `usable-security`, `explainable-ai`, `python`,
-`research-project`
-
-## License
-
-MIT License. See [LICENSE](LICENSE).
+```text
+password-manager cybersecurity argon2id aes-gcm phishing-detection usable-security explainable-ai browser-extension local-first security-research
+```

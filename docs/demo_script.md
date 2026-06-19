@@ -2,120 +2,89 @@
 
 Target length: 5 to 7 minutes.
 
-Use your own voice. Do not read mechanically. The goal is to sound like a
-student explaining a project he actually built.
-
 ## Opening
 
-Hello, my name is [your name]. This project is called CognitiveVault. It is a
-local password manager prototype, but the main idea is not only storing
-passwords. The main idea is to make the password manager aware of risky login
-contexts.
+Hello, my name is [your name]. This is CognitiveVault, my research project prototype for Dr. Enis Karaarslan's course. The idea is a local password manager that does not treat every autofill request equally. Before releasing a credential, it checks the website risk, estimates the user's current cognitive state, and applies a decision matrix.
 
-Normal password managers reduce the burden of remembering many passwords, but
-they can still be blind to context. If I am tired and I open a website that
-looks almost like a real service, autofill can become dangerous. So this project
-combines encrypted vault storage, website risk analysis, a simple cognitive-load
-estimate, and a decision matrix.
+## Motivation
 
-## Architecture Explanation
+Password managers reduce password reuse and memory burden, but autofill can still be dangerous on spoofed websites. My project explores a human-centered defense layer: if the site looks suspicious, or if the user appears fatigued, the manager adds friction or blocks autofill.
 
-There are four components.
+## Architecture
 
-First, the vault uses Argon2id to derive a key from the master password and
-AES-GCM to encrypt the vault file. The master password and encryption key are
-not stored.
+The project has five parts. First, the crypto layer stores the vault locally using Argon2id and AES-GCM. Second, the site-risk model extracts local URL and certificate features. Third, the cognitive estimator uses aggregate typing, reaction, correction, and mouse-jitter metrics. Fourth, the decision matrix combines these signals. Fifth, the dashboard and browser extension demonstrate the full flow.
 
-Second, the site risk classifier analyzes the URL. It checks whether HTTPS is
-used, whether the domain has suspicious lexical patterns, whether it is similar
-to a protected domain already stored in the vault, and optionally whether TLS
-certificate information looks risky.
+## Demo Step 1: Start The App
 
-Third, the cognitive estimator uses a local typing sample. It compares typing
-speed and typo rate with a local baseline. This is only a prototype, but it
-shows how the system can add friction when the user appears fatigued.
-
-Fourth, the decision matrix combines website risk and cognitive state. For
-example, a high-risk site while fatigued leads to blocking autofill and adding a
-cool-down period.
-
-## Browser Demo
-
-Start the browser dashboard:
+Show the terminal:
 
 ```powershell
-$env:PYTHONPATH='src'
-& 'C:\Users\osid-\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe' -m cognitive_vault.web
+python -m cognitive_vault.cli serve --port 8765
 ```
 
-Open `http://127.0.0.1:8765/`.
-
-On the Vault tab, create a vault using `demo.vault.json` and a demo master
-password. Then add an `Example Bank` credential for `https://example.com`.
-
-On the Site Risk tab, analyze:
+Open:
 
 ```text
-https://example.com
+http://127.0.0.1:8765/
+```
+
+Say: The backend is local. The vault and fatigue profile are stored under the local `data` folder and are ignored by Git.
+
+## Demo Step 2: Create The Vault
+
+Create a vault with a demo master password. Explain that the password is used to derive an encryption key, and the key is not stored. Add the default demo credential for the local demo login page.
+
+## Demo Step 3: Site Risk
+
+Analyze:
+
+```text
+https://github.com/login
 ```
 
 Then analyze:
 
 ```text
-http://examp1e.com/login
+https://githab.com/login
 ```
 
-Explain:
+Say: The second URL is similar to a protected domain, so the transparent model raises the risk. I can show the contribution bars instead of just saying "AI says risky."
 
-The UI shows the risk tier, numeric score, and feature-level reasons. The
-suspicious domain uses HTTP and is one edit away from the protected domain.
+## Demo Step 4: Cognitive State
 
-On the Cognitive State tab, create one calibration sample and one assessment
-sample. Then go to the Decision Matrix tab, select `Fatigued`, and run a
-decision for the suspicious URL.
+Type in the behavior probe, press reaction test, then assess. Say: This is not reading the content of the password. It only computes aggregate metrics like typing speed, correction rate, reaction latency, and mouse jitter.
 
-## CLI Backup
+## Demo Step 5: Decision Matrix
 
-Create a vault:
+Run the decision for:
 
-```powershell
-cognitive-vault init --vault demo.vault.json
+```text
+http://127.0.0.1:8765/demo/login
 ```
 
-Add a credential and run the decision:
+Then try a suspicious URL. Explain how Low/Routine can allow autofill, but High/Fatigued blocks or delays it.
 
-```powershell
-cognitive-vault add --vault demo.vault.json --service "Example Bank" --url https://example.com --username student@example.com --generate
-cognitive-vault decide --vault demo.vault.json --url http://examp1e.com/login --state fatigued --no-network
+## Demo Step 6: Extension
+
+Open browser extension settings, enable developer mode, and load the `extension` folder. Open:
+
+```text
+http://127.0.0.1:8765/demo/login
 ```
 
-Explain:
+Click the extension. It asks the local API for a decision. If allowed, click Request Autofill and show that the fields are filled.
 
-Here I simulate the user being fatigued. The decision matrix blocks autofill and
-recommends a cool-down or later review. This is the cognitive cyber defense
-idea: the system does not only warn; it changes the action.
+If the popup says "Confirm And Autofill", explain that this click is the friction step. The backend still refused automatic release, but the user can intentionally confirm a low-risk case.
 
-Optional fatigue demo:
+## Limitations
 
-```powershell
-cognitive-vault fatigue calibrate
-cognitive-vault fatigue assess
-```
+Be direct:
 
-## Limitations Section
-
-Be honest:
-
-This is not a production password manager. It is not a browser extension, so it
-does not actually autofill websites. The risk classifier is not a validated ML
-model; it is a transparent scoring model. The fatigue estimator uses a simple
-typing sample and would require a longer study before real deployment. Also,
-TLS and domain signals can be noisy, so this system should support user
-judgment, not replace it.
+- The classifier is a transparent prototype, not a production phishing detector.
+- The fatigue estimator is not clinically or experimentally validated.
+- The extension has broad permissions for demonstration.
+- Real password managers require many features this project does not include, such as secure recovery, audited memory handling, mobile support, synchronization, and real MFA integration.
 
 ## Closing
 
-The contribution of this project is a working local prototype of a password
-manager that connects cryptography, site risk, human state, and security
-friction. The code is intentionally small enough to explain, and every decision
-is visible in the terminal output.
+The main contribution is the architecture: a password manager can consider both website context and user state before releasing secrets. I built a working local prototype, documented the limitations, and kept all sensitive data local.

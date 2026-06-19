@@ -1,57 +1,58 @@
 # Final Submission Guide
 
-## What To Submit
+## Required Artifacts
 
-- GitHub repository URL: `https://github.com/osid297/cognitive-vault`
-- Report PDF exported from the LaTeX source.
-- Demo video with your voice narration.
+- GitHub repository URL.
+- README.
+- Source code.
+- LaTeX report PDF.
+- Presentation deck.
+- Demo video with your own voice.
 - Turnitin receipt/report.
-- Presentation deck or exported PDF.
 
-## Files To Know
+## Suggested GitHub Setup
 
-- App entry point: `src/cognitive_vault/web.py`
-- CLI entry point: `src/cognitive_vault/cli.py`
-- Main README: `README.md`
-- LaTeX report: `report/main.tex`
-- References: `report/references.bib`
-- Demo script: `docs/demo_script.md`
-- Defense briefing: `docs/defense_briefing.md`
-- Presentation: `outputs/CognitiveVault_Defense.pptx`
-- GitHub release: `https://github.com/osid297/cognitive-vault/releases/tag/v0.1.0-research-prototype`
+Repository description:
 
-## Final Local Checks
-
-```powershell
-$env:PYTHONPATH='src'
-& 'C:\Users\osid-\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe' -m unittest discover -s tests -v
-& 'C:\Users\osid-\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe' tools\build_presentation.mjs
+```text
+Local cognitive cyber defense password manager prototype with encrypted vault, explainable site-risk scoring, fatigue estimation, and adaptive autofill.
 ```
 
-Then start the UI:
+Website:
 
-```powershell
-$env:PYTHONPATH='src'
-& 'C:\Users\osid-\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe' -m cognitive_vault.web
+```text
+https://github.com/osid297/cognitive-vault/releases
 ```
 
-Open `http://127.0.0.1:8765/`.
+Topics:
 
-## Demo Recording Flow
+```text
+password-manager cybersecurity argon2id aes-gcm phishing-detection usable-security explainable-ai browser-extension local-first security-research
+```
 
-1. Start the UI.
-2. Click **New Demo Path**.
-3. Enter a demo master password.
-4. Create the vault.
-5. Add the Example Bank credential.
-6. Analyze `http://examp1e.com/login`.
-7. Run the decision matrix with `Fatigued`.
-8. State limitations clearly.
+## Turnitin Advice
 
-## Non-Negotiable Honesty Points
+- Upload the final PDF you personally reviewed.
+- Do not copy long paragraphs from README or papers into the report.
+- Keep your own wording, especially in abstract, methodology, limitations, and conclusion.
+- Keep citations for standards and prior work.
+- Do not cite ordinary websites as academic sources unless they are official standards or project pages.
 
-- Do not say it prevents phishing.
-- Do not say it uses SHAP.
-- Do not say it is production-ready.
-- Do not claim a real user study.
-- Do not invent Turnitin or GitHub evidence.
+## Video Checklist
+
+- Show terminal command starting the app.
+- Show the dashboard.
+- Show vault create/unlock.
+- Show risk analysis for trusted and suspicious URLs.
+- Show cognitive assessment.
+- Show decision matrix.
+- Show browser extension autofill on the demo login page.
+- Say the limitations clearly.
+
+## What Not To Claim
+
+- Do not say the system is secure for real passwords.
+- Do not say the fatigue detector is scientifically validated.
+- Do not say the risk classifier is trained on a large phishing dataset.
+- Do not say it implements SHAP.
+- Do not say it is better than commercial password managers.

@@ -1,47 +1,42 @@
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
+import {
+  Presentation,
+  PresentationFile,
+} from "file:///C:/Users/osid-/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/@oai/artifact-tool/dist/artifact_tool.mjs";
 
-const artifactModulePath =
-  process.env.ARTIFACT_TOOL_MODULE ||
-  "C:/Users/osid-/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/@oai/artifact-tool/dist/artifact_tool.mjs";
-
-const { Presentation, PresentationFile } = await import(pathToFileURL(artifactModulePath).href);
-
-const projectRoot = process.cwd();
-const outputDir = path.join(projectRoot, "outputs");
-const finalPptx = path.join(outputDir, "CognitiveVault_Defense.pptx");
-const scratchRoot = path.join(os.tmpdir(), "codex-presentations", "manual-cognitive-vault", "defense-deck");
-const tmpDir = path.join(scratchRoot, "tmp");
-const previewDir = path.join(tmpDir, "preview");
-const layoutDir = path.join(tmpDir, "layout");
-const qaDir = path.join(tmpDir, "qa");
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, "..");
+const WORKSPACE = path.join(ROOT, "tmp", "presentation", "cognitive-vault-defense");
+const TMP = path.join(WORKSPACE, "tmp");
+const PREVIEW = path.join(TMP, "preview");
+const LAYOUT = path.join(TMP, "layout");
+const QA = path.join(TMP, "qa");
+const OUTPUT = path.join(ROOT, "outputs", "presentation");
+const FINAL = path.join(OUTPUT, "CognitiveVault_Defense.pptx");
 
 const W = 1280;
 const H = 720;
-const page = { left: 64, top: 52, width: 1152, height: 612 };
-
 const colors = {
-  ink: "#17212B",
-  muted: "#66737F",
-  bg: "#F4F7F8",
-  panel: "#FFFFFF",
-  line: "#D7DEE3",
-  green: "#1F7A5A",
-  greenDark: "#155D45",
-  blue: "#2E5AAC",
-  amber: "#A66412",
-  red: "#AD3434",
+  ink: "#172033",
+  muted: "#637089",
+  line: "#d9e0ec",
+  surface: "#f5f7fb",
+  white: "#ffffff",
+  brand: "#2156d9",
+  brandDark: "#173fa5",
+  teal: "#087f8c",
+  amber: "#b86b00",
+  danger: "#b42318",
+  green: "#067647",
 };
 
-const fonts = {
-  heading: "Aptos Display",
-  body: "Aptos",
-  mono: "Consolas",
-};
+async function writeBlob(filePath, blob) {
+  await fs.writeFile(filePath, new Uint8Array(await blob.arrayBuffer()));
+}
 
-function addText(slide, text, position, options = {}) {
+function addText(slide, text, position, style = {}) {
   const shape = slide.shapes.add({
     geometry: "textbox",
     position,
@@ -50,398 +45,300 @@ function addText(slide, text, position, options = {}) {
   });
   shape.text = text;
   shape.text.style = {
-    fontSize: options.size ?? 22,
-    color: options.color ?? colors.ink,
-    bold: options.bold ?? false,
-    typeface: options.typeface ?? fonts.body,
-    alignment: options.alignment ?? "left",
+    typeface: style.typeface || "Aptos",
+    fontSize: style.fontSize || 24,
+    bold: Boolean(style.bold),
+    color: style.color || colors.ink,
+    alignment: style.alignment || "left",
   };
   return shape;
 }
 
-function addTitle(slide, title, kicker = "COGNITIVEVAULT") {
-  addText(slide, kicker, { left: page.left, top: 38, width: 360, height: 24 }, {
-    size: 13,
+function addTitle(slide, eyebrow, title, subtitle) {
+  addText(slide, eyebrow, { left: 72, top: 48, width: 460, height: 28 }, {
+    fontSize: 13,
     bold: true,
-    color: colors.green,
+    color: colors.teal,
   });
-  addText(slide, title, { left: page.left, top: 78, width: 860, height: 72 }, {
-    size: 38,
+  addText(slide, title, { left: 72, top: 86, width: 760, height: 110 }, {
+    fontSize: 42,
     bold: true,
-    typeface: fonts.heading,
+    color: colors.ink,
   });
+  if (subtitle) {
+    addText(slide, subtitle, { left: 72, top: 202, width: 760, height: 64 }, {
+      fontSize: 21,
+      color: colors.muted,
+    });
+  }
 }
 
-function addFooter(slide, index, note = "Local research prototype | No cloud telemetry") {
-  addText(slide, note, { left: page.left, top: 675, width: 760, height: 24 }, {
-    size: 11,
+function addFooter(slide, index) {
+  addText(slide, "CognitiveVault research prototype", { left: 72, top: 674, width: 360, height: 24 }, {
+    fontSize: 11,
     color: colors.muted,
   });
-  addText(slide, String(index).padStart(2, "0"), { left: 1160, top: 675, width: 56, height: 24 }, {
-    size: 11,
+  addText(slide, String(index).padStart(2, "0"), { left: 1168, top: 670, width: 40, height: 28 }, {
+    fontSize: 13,
     bold: true,
     color: colors.muted,
     alignment: "right",
   });
 }
 
-function addPanel(slide, position, fill = colors.panel, line = colors.line) {
-  return slide.shapes.add({
+function addPanel(slide, x, y, w, h, title, body, accent = colors.brand) {
+  slide.shapes.add({
     geometry: "roundRect",
-    position,
-    fill,
-    line: { style: "solid", fill: line, width: 1 },
+    position: { left: x, top: y, width: w, height: h },
+    fill: colors.white,
+    line: { style: "solid", fill: colors.line, width: 1 },
     borderRadius: "rounded-lg",
+    shadow: "shadow-sm",
   });
-}
-
-function addBulletPanel(slide, title, bullets, position, accent = colors.green) {
-  addPanel(slide, position);
   slide.shapes.add({
     geometry: "rect",
-    position: { left: position.left, top: position.top, width: 7, height: position.height },
+    position: { left: x, top: y, width: 8, height: h },
     fill: accent,
     line: { style: "solid", fill: accent, width: 0 },
   });
-  addText(slide, title, { left: position.left + 24, top: position.top + 20, width: position.width - 48, height: 32 }, {
-    size: 22,
+  addText(slide, title, { left: x + 24, top: y + 18, width: w - 48, height: 34 }, {
+    fontSize: 22,
     bold: true,
+    color: colors.ink,
   });
-  addText(slide, bullets.map((item) => `- ${item}`).join("\n"), {
-    left: position.left + 24,
-    top: position.top + 68,
-    width: position.width - 48,
-    height: position.height - 86,
-  }, {
-    size: 18,
+  addText(slide, body, { left: x + 24, top: y + 60, width: w - 48, height: h - 74 }, {
+    fontSize: 17,
     color: colors.muted,
   });
 }
 
-function addChip(slide, text, position, fill) {
-  addPanel(slide, position, fill, fill);
-  addText(slide, text, {
-    left: position.left + 12,
-    top: position.top + 8,
-    width: position.width - 24,
-    height: position.height - 12,
-  }, {
-    size: 16,
+function addBadge(slide, text, x, y, fill) {
+  slide.shapes.add({
+    geometry: "roundRect",
+    position: { left: x, top: y, width: 168, height: 36 },
+    fill,
+    line: { style: "solid", fill, width: 0 },
+    borderRadius: "rounded-lg",
+  });
+  addText(slide, text, { left: x, top: y + 7, width: 168, height: 24 }, {
+    fontSize: 13,
     bold: true,
-    color: "#FFFFFF",
+    color: colors.white,
     alignment: "center",
   });
 }
 
-function createDeck() {
+function addArrow(slide, text, x, y) {
+  addText(slide, text, { left: x, top: y, width: 70, height: 32 }, {
+    fontSize: 24,
+    bold: true,
+    color: colors.brand,
+    alignment: "center",
+  });
+}
+
+async function main() {
+  await fs.mkdir(PREVIEW, { recursive: true });
+  await fs.mkdir(LAYOUT, { recursive: true });
+  await fs.mkdir(QA, { recursive: true });
+  await fs.mkdir(OUTPUT, { recursive: true });
+
+  await fs.writeFile(path.join(TMP, "source-notes.txt"), [
+    "Source notes for CognitiveVault defense deck",
+    "- Project source code in this repository supports implementation claims.",
+    "- Report references support standards and related-work claims.",
+    "- No external logos, product screenshots, or invented performance metrics are used.",
+    "- The deck intentionally labels the system as a prototype.",
+    "",
+  ].join("\n"));
+
+  await fs.writeFile(path.join(TMP, "slide-plan.txt"), [
+    "Create-mode deck plan",
+    "Palette: white/surface base, ink text, blue primary, teal accent, amber/danger/green status colors.",
+    "Fonts: Aptos Display style for headings through Aptos typeface; Aptos body.",
+    "Slides: cover, problem, architecture, crypto, site risk, cognitive state, demo flow, limitations/defense.",
+    "All slides use editable shapes and text.",
+    "",
+  ].join("\n"));
+
   const presentation = Presentation.create({ slideSize: { width: W, height: H } });
 
   // 1. Cover
   {
     const slide = presentation.slides.add();
-    slide.background.fill = colors.bg;
-    addText(slide, "COGNITIVE CYBER DEFENSE", { left: page.left, top: 74, width: 420, height: 24 }, {
-      size: 14,
+    slide.background.fill = colors.surface;
+    addText(slide, "COGNITIVE CYBER DEFENSE", { left: 72, top: 64, width: 520, height: 30 }, {
+      fontSize: 13,
       bold: true,
-      color: colors.green,
+      color: colors.teal,
     });
-    addText(slide, "CognitiveVault", { left: page.left, top: 126, width: 650, height: 78 }, {
-      size: 62,
+    addText(slide, "CognitiveVault", { left: 72, top: 134, width: 650, height: 82 }, {
+      fontSize: 58,
       bold: true,
-      typeface: fonts.heading,
+      color: colors.ink,
     });
-    addText(slide, "A local password-manager prototype that adds security friction when the site looks risky or the user appears overloaded.", {
-      left: page.left,
-      top: 222,
-      width: 610,
-      height: 92,
-    }, {
-      size: 24,
+    addText(slide, "A local password-manager prototype that checks site risk and user state before releasing credentials.", { left: 72, top: 228, width: 670, height: 84 }, {
+      fontSize: 24,
       color: colors.muted,
     });
-    addPanel(slide, { left: 780, top: 96, width: 390, height: 450 }, colors.panel);
-    ["Encrypted vault", "Explainable site risk", "Cognitive-state estimate", "Decision matrix"].forEach((item, i) => {
-      const y = 136 + i * 88;
-      addChip(slide, String(i + 1), { left: 820, top: y, width: 46, height: 46 }, [colors.green, colors.blue, colors.amber, colors.red][i]);
-      addText(slide, item, { left: 892, top: y + 8, width: 230, height: 36 }, { size: 23, bold: true });
+    addBadge(slide, "Argon2id", 72, 354, colors.brand);
+    addBadge(slide, "AES-GCM", 252, 354, colors.teal);
+    addBadge(slide, "Local-first", 432, 354, colors.green);
+    slide.shapes.add({
+      geometry: "roundRect",
+      position: { left: 820, top: 94, width: 344, height: 430 },
+      fill: colors.white,
+      line: { style: "solid", fill: colors.line, width: 1 },
+      borderRadius: "rounded-lg",
+      shadow: "shadow-sm",
     });
-    addFooter(slide, 1, "Defense deck | Fill student name before submission");
+    addText(slide, "Before autofill", { left: 864, top: 134, width: 260, height: 34 }, {
+      fontSize: 24,
+      bold: true,
+    });
+    addPanel(slide, 858, 196, 268, 76, "Site risk", "URL, domain, TLS, similarity", colors.brand);
+    addPanel(slide, 858, 292, 268, 76, "User state", "Fresh, Routine, Fatigued", colors.teal);
+    addPanel(slide, 858, 388, 268, 76, "Decision", "Allow, confirm, delay, block", colors.amber);
+    addFooter(slide, 1);
   }
 
   // 2. Problem
   {
     const slide = presentation.slides.add();
-    slide.background.fill = colors.bg;
-    addTitle(slide, "Problem: password managers are often context-blind");
-    addBulletPanel(slide, "The normal benefit", [
-      "Users no longer need to memorize many unique passwords.",
-      "Strong generated passwords reduce reuse and guessing risk.",
-      "A master password becomes the main human-facing secret.",
-    ], { left: 74, top: 186, width: 500, height: 330 }, colors.green);
-    addBulletPanel(slide, "The remaining risk", [
-      "Autofill can still assist the user on a suspicious login page.",
-      "Warnings are easy to ignore under pressure or fatigue.",
-      "A local decision layer can add friction before credentials are exposed.",
-    ], { left: 626, top: 186, width: 500, height: 330 }, colors.red);
-    addFooter(slide, 2, "Claim boundary: adds risk-aware friction, does not prevent phishing by itself");
+    slide.background.fill = colors.white;
+    addTitle(slide, "WHY THIS PROJECT EXISTS", "Autofill is not just convenience", "A password manager should decide whether this is a safe moment to release a secret.");
+    addPanel(slide, 72, 318, 330, 214, "Single unlock problem", "A master password unlocks many accounts. The next critical question is when the software should release a stored credential.", colors.brand);
+    addPanel(slide, 474, 318, 330, 214, "Blind website context", "Classic autofill treats a trusted login and a lookalike phishing page too similarly unless strict matching is used.", colors.danger);
+    addPanel(slide, 876, 318, 330, 214, "Human state matters", "Fatigue and workload can reduce careful inspection, so warnings and friction should adapt to the situation.", colors.teal);
+    addFooter(slide, 2);
   }
 
   // 3. Architecture
   {
     const slide = presentation.slides.add();
-    slide.background.fill = colors.bg;
-    addTitle(slide, "Architecture: four local components");
-    const boxes = [
-      ["Vault", "Argon2id key derivation\nAES-256-GCM vault encryption", colors.green],
-      ["Site Risk", "URL lexical checks\nDomain similarity\nOptional TLS certificate check", colors.blue],
-      ["Cognitive State", "Typing speed\nTypo rate\nLocal baseline only", colors.amber],
-      ["Decision Matrix", "Allow\nConfirm\nDelay\nBlock", colors.red],
-    ];
-    boxes.forEach(([title, body, color], i) => {
-      const x = 74 + i * 284;
-      addPanel(slide, { left: x, top: 202, width: 242, height: 250 });
-      addChip(slide, title, { left: x + 24, top: 226, width: 156, height: 38 }, color);
-      addText(slide, body, { left: x + 24, top: 288, width: 194, height: 120 }, { size: 18, color: colors.muted });
-      if (i < boxes.length - 1) {
-        slide.shapes.add({
-          geometry: "rightArrow",
-          position: { left: x + 248, top: 306, width: 46, height: 34 },
-          fill: colors.line,
-          line: { style: "solid", fill: colors.line, width: 0 },
-        });
-      }
-    });
-    addText(slide, "Everything runs locally. There is no vault cloud, no telemetry API, and no remote reputation service.", {
-      left: 150,
-      top: 520,
-      width: 980,
-      height: 42,
-    }, { size: 22, bold: true, alignment: "center" });
+    slide.background.fill = colors.surface;
+    addTitle(slide, "SYSTEM DESIGN", "Four local components plus one UI layer", "The extension never reads the vault directly; it asks the local decision API.");
+    const y = 330;
+    addPanel(slide, 72, y, 180, 126, "Vault", "Argon2id\nAES-GCM\nlocal file", colors.brand);
+    addArrow(slide, "->", 252, y + 42);
+    addPanel(slide, 303, y, 180, 126, "Risk", "URL features\nTLS signals\nexplanations", colors.danger);
+    addArrow(slide, "->", 483, y + 42);
+    addPanel(slide, 534, y, 180, 126, "Fatigue", "baseline\naggregate\nstate class", colors.teal);
+    addArrow(slide, "->", 714, y + 42);
+    addPanel(slide, 765, y, 180, 126, "Matrix", "allow\nconfirm\ndelay/block", colors.amber);
+    addArrow(slide, "->", 945, y + 42);
+    addPanel(slide, 996, y, 180, 126, "UI", "dashboard\nextension", colors.green);
     addFooter(slide, 3);
   }
 
   // 4. Crypto
   {
     const slide = presentation.slides.add();
-    slide.background.fill = colors.bg;
-    addTitle(slide, "Cryptographic foundation");
-    addBulletPanel(slide, "Implemented", [
-      "Master password is never stored.",
-      "A 256-bit key is derived per session with Argon2id.",
-      "Vault payload is encrypted with AES-256-GCM.",
-      "Wrong password or tampered ciphertext fails decryption.",
-    ], { left: 74, top: 180, width: 520, height: 360 }, colors.green);
-    addPanel(slide, { left: 660, top: 196, width: 442, height: 260 }, "#F9FBFC");
-    addText(slide, "Vault file shape", { left: 696, top: 224, width: 240, height: 30 }, { size: 22, bold: true });
-    addText(slide, "{\n  \"version\": 1,\n  \"kdf\": \"argon2id\",\n  \"cipher\": \"aes-256-gcm\",\n  \"nonce\": \"...\",\n  \"ciphertext\": \"...\"\n}", {
-      left: 696,
-      top: 270,
-      width: 360,
-      height: 150,
-    }, { size: 19, color: colors.ink, typeface: fonts.mono });
-    addFooter(slide, 4, "Sources: RFC 9106 for Argon2id; NIST SP 800-38D for GCM");
+    slide.background.fill = colors.white;
+    addTitle(slide, "CRYPTOGRAPHIC FOUNDATION", "Boring on purpose", "The vault layer uses standard primitives through a maintained library, not custom crypto.");
+    addPanel(slide, 86, 318, 330, 210, "1. Master password", "The password is used only to derive a session key. It is not stored in the vault file.", colors.brand);
+    addPanel(slide, 476, 318, 330, 210, "2. Argon2id KDF", "Random salt plus memory-hard derivation makes offline guessing more expensive than fast hashing.", colors.teal);
+    addPanel(slide, 866, 318, 330, 210, "3. AES-256-GCM", "Encrypted vault content is authenticated. Tampering causes decryption failure.", colors.green);
+    addFooter(slide, 4);
   }
 
-  // 5. Risk scoring
+  // 5. Risk model
   {
     const slide = presentation.slides.add();
-    slide.background.fill = colors.bg;
-    addTitle(slide, "Site risk classifier: explainable by design");
-    addPanel(slide, { left: 74, top: 178, width: 520, height: 376 });
-    addText(slide, "Demo URL", { left: 104, top: 206, width: 160, height: 30 }, { size: 18, bold: true, color: colors.muted });
-    addText(slide, "http://examp1e.com/login", { left: 104, top: 246, width: 420, height: 36 }, { size: 25, bold: true, typeface: fonts.mono });
-    addChip(slide, "Critical 84/100", { left: 104, top: 308, width: 190, height: 42 }, colors.red);
-    addText(slide, "Feature contributions", { left: 104, top: 386, width: 300, height: 28 }, { size: 19, bold: true });
-    addText(slide, "+35  HTTP instead of HTTPS\n+35  Similar to example.com\n +4  Contains digit substitution", {
-      left: 104,
-      top: 424,
-      width: 430,
-      height: 96,
-    }, { size: 20, color: colors.muted, typeface: fonts.mono });
-    addBulletPanel(slide, "Why this is defendable", [
-      "The prototype does not claim validated phishing detection.",
-      "Every score is visible as a feature contribution.",
-      "SHAP is future work because it needs a trained model and labeled data.",
-    ], { left: 650, top: 178, width: 480, height: 376 }, colors.blue);
-    addFooter(slide, 5, "Sources: Silver et al. 2014; Dhamija et al. 2006; Akhawe and Felt 2013");
+    slide.background.fill = colors.surface;
+    addTitle(slide, "SITE-RISK MODEL", "Explainable by construction", "The prototype uses a transparent linear model, so contribution = feature value times weight.");
+    addPanel(slide, 72, 300, 272, 238, "URL signals", "- no HTTPS\n- IP hostname\n- punycode\n- digits/hyphens\n- login keywords", colors.brand);
+    addPanel(slide, 376, 300, 272, 238, "Domain signals", "- protected-domain similarity\n- brand token in subdomain\n- suspicious TLD\n- subdomain depth", colors.danger);
+    addPanel(slide, 680, 300, 272, 238, "TLS signals", "- unavailable TLS\n- invalid certificate\n- very new certificate\n- expires soon", colors.teal);
+    addPanel(slide, 984, 300, 224, 238, "Output", "Low\nMedium\nHigh\nCritical\nplus top reasons", colors.amber);
+    addFooter(slide, 5);
   }
 
-  // 6. Cognitive state + decision
+  // 6. Cognitive state
   {
     const slide = presentation.slides.add();
-    slide.background.fill = colors.bg;
-    addTitle(slide, "Cognitive state changes the security action");
-    addBulletPanel(slide, "Fatigue estimator", [
-      "Records local aggregate typing speed and typo rate.",
-      "Compares current sample to local baseline.",
-      "Outputs Fresh, Routine, or Fatigued.",
-      "Does not diagnose fatigue; it is a weak context signal.",
-    ], { left: 74, top: 178, width: 474, height: 360 }, colors.amber);
-    addPanel(slide, { left: 612, top: 178, width: 516, height: 360 });
-    addText(slide, "Decision matrix example", { left: 646, top: 212, width: 340, height: 34 }, { size: 25, bold: true });
-    const matrix = [
-      ["Low", "Routine", "allow_autofill", colors.green],
-      ["Medium", "Fatigued", "delay_and_confirm", colors.blue],
-      ["High", "Fatigued", "block_and_cooldown", colors.amber],
-      ["Critical", "Fatigued", "block_and_cooldown", colors.red],
-    ];
-    matrix.forEach(([risk, state, action, color], i) => {
-      const y = 268 + i * 52;
-      addChip(slide, risk, { left: 646, top: y, width: 106, height: 34 }, color);
-      addText(slide, state, { left: 778, top: y + 5, width: 110, height: 28 }, { size: 17, color: colors.muted });
-      addText(slide, action, { left: 900, top: y + 5, width: 210, height: 28 }, { size: 17, bold: true, typeface: fonts.mono });
-    });
-    addFooter(slide, 6, "Source: Zhuo et al. 2024 motivates workload/state as relevant context");
+    slide.background.fill = colors.white;
+    addTitle(slide, "COGNITIVE-STATE ESTIMATOR", "Local aggregate behavior only", "This is a privacy-sensitive signal, so the prototype stores only baseline summaries.");
+    addPanel(slide, 84, 314, 320, 218, "Signals", "- typing speed\n- typo markers\n- correction rate\n- reaction latency\n- mouse jitter", colors.teal);
+    addPanel(slide, 480, 314, 320, 218, "Baseline", "A running mean creates a per-user reference. The demo can update it locally from the dashboard.", colors.brand);
+    addPanel(slide, 876, 314, 320, 218, "States", "Fresh\nRoutine\nFatigued\n\nUsed by the decision matrix, not as a medical claim.", colors.amber);
+    addFooter(slide, 6);
   }
 
   // 7. Demo flow
   {
     const slide = presentation.slides.add();
-    slide.background.fill = colors.bg;
-    addTitle(slide, "Demo flow to show during evaluation");
+    slide.background.fill = colors.surface;
+    addTitle(slide, "DEMO FLOW", "What I can show live", "The demo moves from vault creation to extension-controlled autofill.");
     const steps = [
-      ["1", "Create vault", "Master password derives key; encrypted vault file is created.", colors.green],
-      ["2", "Add credential", "Example Bank is stored locally and encrypted at rest.", colors.green],
-      ["3", "Analyze URL", "examp1e.com is scored as Critical with visible reasons.", colors.red],
-      ["4", "Run decision", "Fatigued + Critical returns block_and_cooldown.", colors.red],
+      ["Start app", "python -m cognitive_vault.cli serve"],
+      ["Create vault", "demo master password + protected domains"],
+      ["Analyze URLs", "trusted vs lookalike hostname"],
+      ["Assess state", "typing probe + reaction test"],
+      ["Request autofill", "extension asks local API first"],
     ];
-    steps.forEach(([num, title, body, color], i) => {
-      const y = 178 + i * 92;
-      addChip(slide, num, { left: 92, top: y, width: 48, height: 48 }, color);
-      addText(slide, title, { left: 170, top: y + 2, width: 260, height: 32 }, { size: 24, bold: true });
-      addText(slide, body, { left: 170, top: y + 40, width: 820, height: 30 }, { size: 19, color: colors.muted });
+    steps.forEach(([title, body], index) => {
+      const x = 78 + index * 232;
+      slide.shapes.add({
+        geometry: "ellipse",
+        position: { left: x, top: 322, width: 52, height: 52 },
+        fill: index % 2 ? colors.teal : colors.brand,
+        line: { style: "solid", fill: "none", width: 0 },
+      });
+      addText(slide, String(index + 1), { left: x, top: 335, width: 52, height: 28 }, {
+        fontSize: 20,
+        bold: true,
+        color: colors.white,
+        alignment: "center",
+      });
+      addText(slide, title, { left: x - 26, top: 394, width: 170, height: 30 }, {
+        fontSize: 20,
+        bold: true,
+        alignment: "center",
+      });
+      addText(slide, body, { left: x - 50, top: 434, width: 218, height: 78 }, {
+        fontSize: 15,
+        color: colors.muted,
+        alignment: "center",
+      });
+      if (index < steps.length - 1) addArrow(slide, "->", x + 136, 330);
     });
-    addFooter(slide, 7, "Main demo URL: http://127.0.0.1:8765/");
+    addFooter(slide, 7);
   }
 
   // 8. Limitations
   {
     const slide = presentation.slides.add();
-    slide.background.fill = colors.bg;
-    addTitle(slide, "Limitations: strict but honest");
-    addBulletPanel(slide, "Not production software", [
-      "No browser extension or real autofill integration.",
-      "No secure recovery, memory locking, sharing, or sync.",
-      "No professional security audit.",
-    ], { left: 74, top: 178, width: 340, height: 350 }, colors.red);
-    addBulletPanel(slide, "Not validated ML", [
-      "Risk classifier is transparent scoring.",
-      "No labeled phishing dataset was used.",
-      "SHAP belongs in future work with a trained local model.",
-    ], { left: 464, top: 178, width: 340, height: 350 }, colors.amber);
-    addBulletPanel(slide, "Human signal is weak", [
-      "Typing speed can change for many reasons.",
-      "Estimator should add friction, not lock users out permanently.",
-      "Real deployment needs user study and privacy review.",
-    ], { left: 854, top: 178, width: 340, height: 350 }, colors.blue);
+    slide.background.fill = colors.white;
+    addTitle(slide, "LIMITATIONS AND DEFENSE", "Strong project, modest claims", "The honest boundary is part of the research contribution.");
+    addPanel(slide, 86, 304, 340, 236, "Not production-ready", "No sync, recovery, secure memory wipe, audit, or hardened extension permission model.", colors.danger);
+    addPanel(slide, 470, 304, 340, 236, "Not validated ML", "Risk weights are calibrated for demonstration. Fatigue rules need a real user study.", colors.amber);
+    addPanel(slide, 854, 304, 340, 236, "What works", "A full local loop: encrypted vault, risk explanations, cognitive state, decision API, dashboard, extension.", colors.green);
     addFooter(slide, 8);
   }
 
-  // 9. Defense closing
-  {
-    const slide = presentation.slides.add();
-    slide.background.fill = colors.bg;
-    addTitle(slide, "What I can defend");
-    addBulletPanel(slide, "Implementation", [
-      "The vault encrypts and decrypts real credential data.",
-      "The UI and CLI call the same Python modules.",
-      "The risk output is explainable feature by feature.",
-      "Automated tests cover the core behavior.",
-    ], { left: 74, top: 178, width: 500, height: 360 }, colors.green);
-    addBulletPanel(slide, "Research posture", [
-      "I avoid fake results and fake citations.",
-      "I state limitations clearly.",
-      "I frame the contribution as risk-aware friction.",
-      "Future work is specific: extension, dataset, ML, SHAP, user study.",
-    ], { left: 626, top: 178, width: 500, height: 360 }, colors.blue);
-    addFooter(slide, 9, "Suggested final sentence: this is a working prototype, not a commercial password manager");
-  }
-
-  // 10. Sources
-  {
-    const slide = presentation.slides.add();
-    slide.background.fill = colors.bg;
-    addTitle(slide, "Sources used in the report");
-    addText(slide, [
-      "Biryukov et al., RFC 9106: Argon2 Memory-Hard Function, 2021.",
-      "Dworkin, NIST SP 800-38D: Galois/Counter Mode, 2007.",
-      "Temoshok et al., NIST SP 800-63B-4, 2025.",
-      "Silver et al., Password Managers: Attacks and Defenses, USENIX Security 2014.",
-      "Dhamija, Tygar, Hearst, Why Phishing Works, CHI 2006.",
-      "Akhawe and Felt, Alice in Warningland, USENIX Security 2013.",
-      "Zhuo et al., Impact of Workload on Phishing Susceptibility, USEC 2024.",
-    ].map((item) => `- ${item}`).join("\n"), {
-      left: 92,
-      top: 180,
-      width: 1050,
-      height: 380,
-    }, { size: 20, color: colors.ink });
-    addFooter(slide, 10, "Full BibTeX is in report/references.bib");
-  }
-
-  return presentation;
-}
-
-async function writeBlob(filePath, blob) {
-  await fs.writeFile(filePath, new Uint8Array(await blob.arrayBuffer()));
-}
-
-async function main() {
-  await fs.mkdir(outputDir, { recursive: true });
-  await fs.mkdir(previewDir, { recursive: true });
-  await fs.mkdir(layoutDir, { recursive: true });
-  await fs.mkdir(qaDir, { recursive: true });
-
-  await fs.writeFile(path.join(tmpDir, "source-notes.txt"), [
-    "CognitiveVault defense deck source notes",
-    "",
-    "Project files: README.md, docs/project_specification.md, docs/defense_briefing.md, report/main.tex.",
-    "External sources: same sources listed in report/references.bib.",
-    "No logos, external images, private data, or invented metrics are used.",
-    "All UI screenshots are omitted; the live localhost dashboard is shown during the demo.",
-    "",
-  ].join("\n"));
-
-  await fs.writeFile(path.join(tmpDir, "slide-plan.txt"), [
-    "Create mode. 10-slide defense deck.",
-    "Palette: background #F4F7F8, ink #17212B, dominant green #1F7A5A, supporting blue #2E5AAC, amber #A66412, red #AD3434.",
-    "Fonts: Aptos Display for headings, Aptos for body, Consolas for code-like output.",
-    "No generated images or unverified assets.",
-  ].join("\n"));
-
-  const presentation = createDeck();
-
   for (const [index, slide] of presentation.slides.items.entries()) {
     const stem = `slide-${String(index + 1).padStart(2, "0")}`;
-    await writeBlob(path.join(previewDir, `${stem}.png`), await presentation.export({ slide, format: "png", scale: 1 }));
-    await fs.writeFile(path.join(layoutDir, `${stem}.layout.json`), await (await slide.export({ format: "layout" })).text());
+    await writeBlob(path.join(PREVIEW, `${stem}.png`), await presentation.export({ slide, format: "png", scale: 1 }));
+    const layout = await slide.export({ format: "layout" });
+    await fs.writeFile(path.join(LAYOUT, `${stem}.layout.json`), await layout.text());
   }
 
-  await writeBlob(path.join(previewDir, "deck-montage.webp"), await presentation.export({ format: "webp", montage: true, scale: 1 }));
-
+  await writeBlob(path.join(PREVIEW, "deck-montage.webp"), await presentation.export({ format: "webp", montage: true, scale: 1 }));
   const pptx = await PresentationFile.exportPptx(presentation);
-  await pptx.save(finalPptx);
-  await fs.rm(`${finalPptx}.inspect.ndjson`, { force: true });
+  await pptx.save(FINAL);
 
-  await fs.writeFile(path.join(qaDir, "visual-qa.txt"), [
-    "Visual QA summary",
-    "",
-    "- Rendered all 10 slides to PNG.",
-    "- Created deck montage preview.",
-    "- Layout uses large readable text and editable shapes.",
-    "- No external logos or image assets used.",
-    "- Remaining manual check: open PPTX in PowerPoint/Google Slides and confirm fonts render as expected on the submission machine.",
+  await fs.writeFile(path.join(QA, "visual-qa.txt"), [
+    "Visual QA",
+    "- Rendered all 8 slides to PNG.",
+    "- Rendered deck montage to preview/deck-montage.webp.",
+    "- Slides use editable text and shapes, not full-slide bitmaps.",
+    "- No invented metrics, screenshots, or logos are used.",
+    "- Final file: " + FINAL,
     "",
   ].join("\n"));
 
-  const stat = await fs.stat(finalPptx);
-  console.log(JSON.stringify({
-    finalPptx,
-    scratchRoot,
-    slideCount: presentation.slides.items.length,
-    bytes: stat.size,
-  }, null, 2));
-  process.exit(0);
+  console.log(JSON.stringify({ final: FINAL, preview: PREVIEW, slides: presentation.slides.items.length }, null, 2));
 }
 
 main().catch((error) => {

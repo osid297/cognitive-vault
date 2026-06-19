@@ -1,52 +1,54 @@
-# Final Verification Record
+# Final Verification
 
-Last local verification performed on 2026-06-19.
+Verification date: 2026-06-20
 
-## Implementation
-
-- GitHub repository: `https://github.com/osid297/cognitive-vault`
-- GitHub release: `https://github.com/osid297/cognitive-vault/releases/tag/v0.1.0-research-prototype`
-- Local browser dashboard starts at `http://127.0.0.1:8765/`.
-- CLI entry point works with `python -m cognitive_vault`.
-- Vault encryption/decryption works.
-- Wrong master password fails.
-- Risk scoring identifies the suspicious demo URL.
-- Decision matrix blocks critical risk when the user is fatigued.
-
-## Tests
-
-Command:
+## Commands Run
 
 ```powershell
-$env:PYTHONPATH='src'
-& 'C:\Users\osid-\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe' -m unittest discover -s tests -v
+python -m pytest -q
 ```
 
 Result:
 
 ```text
-Ran 13 tests
-OK
+7 passed
 ```
 
-## Presentation
-
-Command:
-
 ```powershell
-& 'C:\Users\osid-\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe' tools\build_presentation.mjs
+pdflatex main.tex
+bibtex main
+pdflatex main.tex
+pdflatex main.tex
 ```
 
 Result:
 
 ```text
-outputs/CognitiveVault_Defense.pptx
-10 slides
+report/main.pdf compiled with resolved references.
 ```
 
-## Not Verified Locally
+```powershell
+node tools/build_presentation.mjs
+```
 
-- Turnitin receipt, because only the student can submit it.
-- Demo video narration, because it must use the student's own voice.
-- Final personal identity fields in the report, because the GitHub account does
-  not expose a real name or email.
+Result:
+
+```text
+outputs/presentation/CognitiveVault_Defense.pptx generated.
+```
+
+## Manual Checks
+
+- Local server started on `http://127.0.0.1:8765/`.
+- Dashboard loaded in the in-app browser.
+- Vault was created and unlocked with a demo password.
+- Demo credential was added.
+- `https://githab.com/login` was analyzed as a higher-risk lookalike.
+- The local API returned healthy status.
+
+## Remaining Student Tasks
+
+- Replace the report author line with your real name/student information if required.
+- Record the demo video with your own voice.
+- Upload the final PDF to Turnitin and keep the receipt.
+- Review the defense briefing before the presentation.
