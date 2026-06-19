@@ -4,6 +4,8 @@ Last local verification performed on 2026-06-19.
 
 ## Implementation
 
+- GitHub repository: `https://github.com/osid297/cognitive-vault`
+- GitHub release: `https://github.com/osid297/cognitive-vault/releases/tag/v0.1.0-research-prototype`
 - Local browser dashboard starts at `http://127.0.0.1:8765/`.
 - CLI entry point works with `python -m cognitive_vault`.
 - Vault encryption/decryption works.
@@ -44,7 +46,7 @@ outputs/CognitiveVault_Defense.pptx
 
 ## Not Verified Locally
 
-- LaTeX PDF compilation, because no local LaTeX compiler is installed.
-- Git commits or GitHub push, because Git is not installed.
 - Turnitin receipt, because only the student can submit it.
 - Demo video narration, because it must use the student's own voice.
+- Final personal identity fields in the report, because the GitHub account does
+  not expose a real name or email.

@@ -6,6 +6,7 @@ before pushing.
 ## Recommended Repository
 
 - Name: `cognitive-vault`
+- URL: `https://github.com/osid297/cognitive-vault`
 - Visibility: public or private according to course rules.
 - Description:
   `Local cognitive cyber defense password manager prototype with encrypted vault, explainable site risk scoring, fatigue-aware decisions, and no cloud telemetry.`
@@ -42,8 +43,8 @@ If time is short, a single honest commit is better than fake history.
 
 ## Release
 
-Create a GitHub release:
+Created GitHub release:
 
 - Tag: `v0.1.0-research-prototype`
 - Title: `CognitiveVault v0.1.0 Research Prototype`
-- Notes: copy from `docs/release_notes_v0.1.0.md`.
+- URL: `https://github.com/osid297/cognitive-vault/releases/tag/v0.1.0-research-prototype`

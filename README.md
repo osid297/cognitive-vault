@@ -1,5 +1,7 @@
 # CognitiveVault
 
+Repository: https://github.com/osid297/cognitive-vault
+
 CognitiveVault is a local research prototype for a password manager that adds
 context-aware defenses around ordinary vault storage. It combines four parts:
 
@@ -153,6 +155,12 @@ Rebuild it with:
 
 ```powershell
 & 'C:\Users\osid-\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe' tools\build_presentation.mjs
+```
+
+The release package is available at:
+
+```text
+https://github.com/osid297/cognitive-vault/releases/tag/v0.1.0-research-prototype
 ```
 
 ## Architecture

@@ -2,7 +2,7 @@
 
 ## What To Submit
 
-- GitHub repository URL.
+- GitHub repository URL: `https://github.com/osid297/cognitive-vault`
 - Report PDF exported from the LaTeX source.
 - Demo video with your voice narration.
 - Turnitin receipt/report.
@@ -18,6 +18,7 @@
 - Demo script: `docs/demo_script.md`
 - Defense briefing: `docs/defense_briefing.md`
 - Presentation: `outputs/CognitiveVault_Defense.pptx`
+- GitHub release: `https://github.com/osid297/cognitive-vault/releases/tag/v0.1.0-research-prototype`
 
 ## Final Local Checks
 

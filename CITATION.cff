@@ -7,5 +7,5 @@ authors:
 version: "0.1.0"
 date-released: "2026-06-19"
 license: MIT
-repository-code: "https://github.com/REPLACE-ME/cognitive-vault"
+repository-code: "https://github.com/osid297/cognitive-vault"
 abstract: "A local password-manager research prototype combining encrypted vault storage, explainable site risk scoring, cognitive-state estimation, and a decision matrix for security friction."

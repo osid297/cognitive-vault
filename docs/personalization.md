@@ -7,7 +7,7 @@ Replace these placeholders before you submit:
   - `Department / University`
   - `student@example.com`
 - `README.md`
-  - Add your GitHub repository URL after you create the repo.
+  - GitHub repository URL has been added: `https://github.com/osid297/cognitive-vault`.
 - GitHub repository About section
   - Description: `Local cognitive cyber defense password manager prototype with encrypted vault, explainable site risk scoring, fatigue-aware decisions, and no cloud telemetry.`
   - Website: use the GitHub Pages/release/demo link only if you create one.
