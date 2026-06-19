@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cognitive-vault"
+version = "0.1.0"
+description = "Local cognitive cyber defense password manager research prototype"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [
+  { name = "Student Research Project" }
+]
+dependencies = [
+  "cryptography>=45.0.0"
+]
+keywords = [
+  "password-manager",
+  "cybersecurity",
+  "usable-security",
+  "human-centric-security",
+  "argon2id",
+  "aes-gcm"
+]
+
+[project.scripts]
+cognitive-vault = "cognitive_vault.cli:main"
+cognitive-vault-ui = "cognitive_vault.web:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+cognitive_vault = ["web_assets/*.html", "web_assets/*.css", "web_assets/*.js"]

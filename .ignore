@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+*.log
+*.vault.json
+*.vault
+.cognitive_vault/
+demo-data/
