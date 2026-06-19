@@ -1,39 +1,22 @@
+.venv/
 __pycache__/
 *.py[cod]
-*.pyo
 .pytest_cache/
 .mypy_cache/
-.ruff_cache/
-.coverage
-htmlcov/
-tmp/
-
-.venv/
-venv/
-env/
-
-*.egg-info/
-build/
 dist/
-
-# Local vaults and calibration data contain sensitive information.
-*.vault.json
-*.vault
-.cognitive_vault/
-demo-data/
-
-# Local server/runtime logs.
+build/
+*.egg-info/
+data/
+tmp/
+outputs/
 *.log
-
-# LaTeX build artifacts.
 *.aux
 *.bbl
-*.bcf
 *.blg
 *.fdb_latexmk
 *.fls
 *.log
 *.out
-*.run.xml
-*.synctex.gz
 *.toc
+*.synctex.gz
+node_modules/

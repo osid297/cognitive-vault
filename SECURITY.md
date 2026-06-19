@@ -1,35 +1,18 @@
 # Security Policy
 
-## Project Status
+CognitiveVault is a research prototype, not production password-manager software.
 
-CognitiveVault is a research prototype for a university project. It is not
-production password-manager software and has not received a professional
-security audit.
+## Supported Use
 
-## Sensitive Data
-
-Do not commit real vault files, real passwords, or real fatigue baseline data.
-The repository `.gitignore` excludes local vault files, demo data, and local
-runtime logs.
-
-## Reporting Issues
-
-For course evaluation, report issues through the project repository issue
-tracker after the repository is created. Include:
-
-- operating system,
-- Python version,
-- command or UI action,
-- expected behavior,
-- actual behavior,
-- whether the issue affects vault confidentiality or integrity.
+Use it only with demo credentials. Do not store real passwords in the prototype.
 
 ## Known Security Limitations
 
-- No browser extension integration.
-- No operating-system keychain integration.
-- No secure memory locking.
-- No secure recovery flow.
-- No synchronization or sharing protocol.
-- No formal threat model validation.
-- No third-party audit.
+- The local API is intended for `127.0.0.1` demonstration use.
+- The browser extension is a prototype and has intentionally broad match rules for demonstration.
+- The site-risk model uses transparent calibrated weights, not a validated phishing detector.
+- The fatigue estimator stores aggregate metrics only, but those metrics are still sensitive.
+
+## Reporting Issues
+
+For the course submission, document issues in GitHub Issues or the report limitations section.

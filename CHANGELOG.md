@@ -1,12 +1,11 @@
 # Changelog
 
-## 0.1.0 - Research Prototype
+## 0.2.0 - Cognitive Guardian rebuild
 
-- Added encrypted local vault using Argon2id and AES-256-GCM.
-- Added credential create/list/view CLI workflow.
-- Added explainable URL risk analysis with protected-domain similarity.
-- Added local typing-baseline cognitive assessment.
-- Added decision matrix for allow/confirm/delay/block outcomes.
-- Added local browser dashboard and JSON API.
-- Added unit tests, README, project specification, demo script, defense notes,
-  and LaTeX report draft.
+- Rebuilt the project as a local encrypted password-manager prototype.
+- Added Argon2id key derivation and AES-256-GCM vault encryption.
+- Added a transparent local site-risk model with per-feature explanations.
+- Added a cognitive-load estimator based on aggregate behavioral metrics.
+- Added a decision matrix that controls autofill friction.
+- Added a browser dashboard and a Manifest V3 extension prototype.
+- Added tests, LaTeX report source, defense notes, and demo guidance.

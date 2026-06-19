@@ -1,11 +1,9 @@
 cff-version: 1.2.0
-title: "CognitiveVault: A Local Cognitive Cyber Defense Prototype"
-message: "If you cite this student research prototype, cite it using this metadata."
-type: software
+message: "If this educational prototype is useful, please cite the repository."
+title: "CognitiveVault: A Local Cognitive Cyber Defense Password Manager Prototype"
+version: "0.2.0"
+date-released: "2026-06-20"
 authors:
-  - name: "Student Name"
-version: "0.1.0"
-date-released: "2026-06-19"
-license: MIT
+  - family-names: "Course Project Student"
 repository-code: "https://github.com/osid297/cognitive-vault"
-abstract: "A local password-manager research prototype combining encrypted vault storage, explainable site risk scoring, cognitive-state estimation, and a decision matrix for security friction."
+license: "MIT"

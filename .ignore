@@ -1,7 +1,6 @@
-__pycache__/
-*.py[cod]
-*.log
-*.vault.json
-*.vault
-.cognitive_vault/
-demo-data/
+.git
+data
+tmp
+outputs
+__pycache__
+.pytest_cache

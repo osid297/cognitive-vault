@@ -1,137 +1,126 @@
+"""Local aggregate cognitive-load estimator."""
+
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime
+import json
+from dataclasses import asdict
 from pathlib import Path
-from statistics import mean
-from typing import Any
 
-from .util import now_iso, read_json, write_json
-
-
-DEFAULT_PHRASE = "secure decisions need patience"
-DEFAULT_BASELINE_PATH = Path(".cognitive_vault") / "fatigue_baseline.json"
+from .models import FatigueAssessment, FatigueProfile, FatigueSample
+from .vault import utc_now
 
 
-@dataclass(frozen=True)
-class TypingSample:
-    phrase: str
-    typed: str
-    elapsed_seconds: float
-    captured_at: str
-
-    @property
-    def characters_per_second(self) -> float:
-        if self.elapsed_seconds <= 0:
-            return 0.0
-        return len(self.typed) / self.elapsed_seconds
-
-    @property
-    def typo_rate(self) -> float:
-        if not self.phrase:
-            return 0.0
-        return _levenshtein(self.phrase, self.typed) / max(len(self.phrase), 1)
-
-    def to_json(self) -> dict[str, Any]:
-        return {
-            "phrase": self.phrase,
-            "elapsed_seconds": self.elapsed_seconds,
-            "characters_per_second": self.characters_per_second,
-            "typo_rate": self.typo_rate,
-            "captured_at": self.captured_at,
-        }
+DEFAULT_BASELINE = {
+    "typing_cps": 4.2,
+    "typo_rate": 0.04,
+    "correction_rate": 0.05,
+    "reaction_ms": 450.0,
+    "mouse_jitter": 8.0,
+}
 
 
-@dataclass(frozen=True)
-class CognitiveAssessment:
-    state: str
-    score: int
-    reasons: tuple[str, ...]
-    sample: TypingSample
-
-
-def load_baseline(path: Path = DEFAULT_BASELINE_PATH) -> list[dict[str, Any]]:
-    if not path.exists():
-        return []
-    data = read_json(path)
-    samples = data.get("samples", [])
-    if not isinstance(samples, list):
-        return []
-    return [sample for sample in samples if isinstance(sample, dict)]
-
-
-def save_baseline_sample(sample: TypingSample, path: Path = DEFAULT_BASELINE_PATH) -> None:
-    samples = load_baseline(path)
-    samples.append(sample.to_json())
-    write_json(path, {"schema": 1, "updated_at": now_iso(), "samples": samples[-30:]})
-
-
-def assess_sample(sample: TypingSample, baseline: list[dict[str, Any]] | None = None) -> CognitiveAssessment:
-    baseline = baseline or []
-    reasons: list[str] = []
-    score = 20
-
-    if baseline:
-        base_speed = mean(float(item.get("characters_per_second", 0.0)) for item in baseline)
-        base_typos = mean(float(item.get("typo_rate", 0.0)) for item in baseline)
-        if base_speed > 0 and sample.characters_per_second < base_speed * 0.70:
-            score += 32
-            reasons.append("typing speed is much lower than the local baseline")
-        elif base_speed > 0 and sample.characters_per_second < base_speed * 0.85:
-            score += 18
-            reasons.append("typing speed is below the local baseline")
-        elif base_speed > 0 and sample.characters_per_second > base_speed * 1.10 and sample.typo_rate <= base_typos + 0.03:
-            score -= 10
-            reasons.append("typing speed is above baseline without extra errors")
-
-        if sample.typo_rate > base_typos + 0.12:
-            score += 32
-            reasons.append("typo rate is much higher than the local baseline")
-        elif sample.typo_rate > base_typos + 0.06:
-            score += 16
-            reasons.append("typo rate is above the local baseline")
-    else:
-        score += 10
-        reasons.append("no baseline exists yet, so confidence is limited")
-
-    hour = datetime.now().hour
-    if hour <= 5 or hour >= 23:
-        score += 12
-        reasons.append("assessment happened during a late-night time window")
-
-    score = max(0, min(100, score))
-    if score >= 60:
-        state = "Fatigued"
-    elif score <= 20:
-        state = "Fresh"
-    else:
-        state = "Routine"
-    if not reasons:
-        reasons.append("current sample is close to the local baseline")
-    return CognitiveAssessment(state=state, score=score, reasons=tuple(reasons), sample=sample)
-
-
-def make_sample(phrase: str, typed: str, elapsed_seconds: float) -> TypingSample:
-    return TypingSample(
-        phrase=phrase,
-        typed=typed,
-        elapsed_seconds=max(0.001, float(elapsed_seconds)),
-        captured_at=now_iso(),
+def sample_from_dict(data: dict[str, float]) -> FatigueSample:
+    return FatigueSample(
+        typing_cps=max(0.0, float(data.get("typing_cps", DEFAULT_BASELINE["typing_cps"]))),
+        typo_rate=max(0.0, float(data.get("typo_rate", DEFAULT_BASELINE["typo_rate"]))),
+        correction_rate=max(0.0, float(data.get("correction_rate", DEFAULT_BASELINE["correction_rate"]))),
+        reaction_ms=max(1.0, float(data.get("reaction_ms", DEFAULT_BASELINE["reaction_ms"]))),
+        mouse_jitter=max(0.0, float(data.get("mouse_jitter", DEFAULT_BASELINE["mouse_jitter"]))),
     )
 
 
-def _levenshtein(left: str, right: str) -> int:
-    if left == right:
-        return 0
-    if len(left) < len(right):
-        left, right = right, left
-    previous = list(range(len(right) + 1))
-    for i, left_char in enumerate(left, 1):
-        current = [i]
-        for j, right_char in enumerate(right, 1):
-            insert = current[j - 1] + 1
-            delete = previous[j] + 1
-            replace = previous[j - 1] + (left_char != right_char)
-            current.append(min(insert, delete, replace))
-        previous = current
-    return previous[-1]
+def default_profile() -> FatigueProfile:
+    return FatigueProfile(sample_count=0, baseline=dict(DEFAULT_BASELINE), updated_at=utc_now())
+
+
+def load_profile(path: str | Path) -> FatigueProfile:
+    profile_path = Path(path)
+    if not profile_path.exists():
+        return default_profile()
+    data = json.loads(profile_path.read_text(encoding="utf-8"))
+    return FatigueProfile(
+        sample_count=int(data.get("sample_count", 0)),
+        baseline={key: float(value) for key, value in data.get("baseline", DEFAULT_BASELINE).items()},
+        updated_at=data.get("updated_at", utc_now()),
+    )
+
+
+def save_profile(profile: FatigueProfile, path: str | Path) -> None:
+    profile_path = Path(path)
+    profile_path.parent.mkdir(parents=True, exist_ok=True)
+    profile_path.write_text(json.dumps(asdict(profile), indent=2), encoding="utf-8")
+
+
+def update_baseline(profile: FatigueProfile, sample: FatigueSample) -> FatigueProfile:
+    """Update the aggregate baseline without storing raw keystrokes or mouse paths."""
+    next_count = profile.sample_count + 1
+    current = dict(profile.baseline)
+    sample_values = asdict(sample)
+    updated = {}
+    for key, old_value in current.items():
+        updated[key] = old_value + (sample_values[key] - old_value) / next_count
+    return FatigueProfile(sample_count=next_count, baseline=updated, updated_at=utc_now())
+
+
+def assess_fatigue(sample: FatigueSample, profile: FatigueProfile | None = None) -> FatigueAssessment:
+    profile = profile or default_profile()
+    baseline = profile.baseline or DEFAULT_BASELINE
+    sample_values = asdict(sample)
+    score = 0.0
+    reasons: list[str] = []
+
+    typing_ratio = sample.typing_cps / max(0.1, baseline["typing_cps"])
+    if typing_ratio < 0.70:
+        score += 2.0
+        reasons.append("Typing speed is far below the personal baseline.")
+    elif typing_ratio < 0.85:
+        score += 1.0
+        reasons.append("Typing speed is moderately below the personal baseline.")
+    elif typing_ratio > 1.15:
+        score -= 0.5
+        reasons.append("Typing speed is above the personal baseline.")
+
+    if sample.typo_rate > max(0.10, baseline["typo_rate"] * 1.8):
+        score += 2.0
+        reasons.append("Error rate is elevated.")
+    elif sample.typo_rate > max(0.07, baseline["typo_rate"] * 1.4):
+        score += 1.0
+        reasons.append("Error rate is slightly elevated.")
+
+    if sample.correction_rate > max(0.10, baseline["correction_rate"] * 1.8):
+        score += 1.0
+        reasons.append("Correction/backspace behavior is above baseline.")
+
+    reaction_ratio = sample.reaction_ms / max(1.0, baseline["reaction_ms"])
+    if reaction_ratio > 1.60:
+        score += 2.0
+        reasons.append("Reaction latency is much slower than baseline.")
+    elif reaction_ratio > 1.25:
+        score += 1.0
+        reasons.append("Reaction latency is slower than baseline.")
+    elif reaction_ratio < 0.85:
+        score -= 0.5
+        reasons.append("Reaction latency is faster than baseline.")
+
+    jitter_ratio = sample.mouse_jitter / max(0.1, baseline["mouse_jitter"])
+    if jitter_ratio > 1.80:
+        score += 1.0
+        reasons.append("Mouse jitter is high compared with baseline.")
+
+    if score >= 3.0:
+        state = "Fatigued"
+    elif score <= -0.5:
+        state = "Fresh"
+    else:
+        state = "Routine"
+    confidence = min(0.95, max(0.45, 0.50 + abs(score) * 0.12))
+    if not reasons:
+        reasons.append("Current behavior is close to the baseline.")
+    return FatigueAssessment(
+        state=state,
+        confidence=round(confidence, 2),
+        score=round(score, 2),
+        reasons=reasons,
+        sample={key: round(value, 4) for key, value in sample_values.items()},
+        baseline={key: round(value, 4) for key, value in baseline.items()},
+    )

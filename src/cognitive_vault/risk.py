@@ -1,231 +1,268 @@
+"""Transparent local site-risk assessment."""
+
 from __future__ import annotations
 
 import ipaddress
+import math
 import socket
 import ssl
-from dataclasses import dataclass
 from datetime import UTC, datetime
-from difflib import SequenceMatcher
+from email.utils import parsedate_to_datetime
 from typing import Iterable
 from urllib.parse import urlparse
 
-from .util import normalize_host
+from .models import RiskAssessment, RiskFeature
+from .vault import normalize_url
 
 
-@dataclass(frozen=True)
-class RiskFeature:
-    name: str
-    value: str
-    contribution: int
-    explanation: str
+FEATURE_WEIGHTS = {
+    "no_https": 1.40,
+    "ip_literal": 1.30,
+    "punycode": 1.15,
+    "digit_ratio": 0.70,
+    "hyphen_density": 0.55,
+    "subdomain_depth": 0.60,
+    "suspicious_tld": 0.90,
+    "login_keyword": 0.40,
+    "typosquat_similarity": 3.20,
+    "brand_in_subdomain": 1.70,
+    "tls_unavailable": 0.75,
+    "cert_too_new": 0.70,
+    "cert_expires_soon": 0.60,
+    "cert_invalid": 1.60,
+}
+
+FEATURE_LABELS = {
+    "no_https": "Connection is not HTTPS",
+    "ip_literal": "Host is an IP address",
+    "punycode": "Internationalized punycode hostname",
+    "digit_ratio": "Unusual number of digits",
+    "hyphen_density": "Many hyphens in hostname",
+    "subdomain_depth": "Deep subdomain chain",
+    "suspicious_tld": "High-abuse or unusual top-level domain",
+    "login_keyword": "Credential-related keyword in URL",
+    "typosquat_similarity": "Looks similar to a protected domain",
+    "brand_in_subdomain": "Protected brand appears in subdomain",
+    "tls_unavailable": "TLS evidence was unavailable",
+    "cert_too_new": "Certificate appears very new",
+    "cert_expires_soon": "Certificate expires soon",
+    "cert_invalid": "TLS certificate validation failed",
+}
+
+SUSPICIOUS_TLDS = {"zip", "mov", "top", "xyz", "click", "work", "quest", "country", "gq"}
+LOGIN_KEYWORDS = {"login", "signin", "verify", "secure", "account", "update", "wallet", "password"}
+INTERCEPT = -1.65
 
 
-@dataclass(frozen=True)
-class RiskAnalysis:
-    url: str
-    host: str
-    score: int
-    tier: str
-    features: tuple[RiskFeature, ...]
+def sigmoid(value: float) -> float:
+    return 1 / (1 + math.exp(-value))
 
 
-def analyze_url(url: str, protected_domains: Iterable[str] = (), include_network: bool = True) -> RiskAnalysis:
-    normalized_url = _ensure_url(url)
-    parsed = urlparse(normalized_url)
-    host = normalize_host(parsed.hostname or "")
-    features: list[RiskFeature] = []
-
-    if parsed.scheme != "https":
-        features.append(RiskFeature("scheme", parsed.scheme or "missing", 35, "Connection is not HTTPS."))
-    else:
-        features.append(RiskFeature("scheme", "https", -8, "HTTPS is present."))
-
-    if _is_ip_literal(host):
-        features.append(RiskFeature("host_type", "ip-address", 20, "Login page uses an IP address instead of a domain."))
-
-    features.extend(_lexical_features(host))
-    similarity = _domain_similarity_feature(host, protected_domains)
-    if similarity is not None:
-        features.append(similarity)
-
-    if include_network and parsed.scheme == "https" and host and not _is_ip_literal(host):
-        features.extend(_tls_features(host))
-
-    score = max(0, min(100, 10 + sum(feature.contribution for feature in features)))
-    return RiskAnalysis(
-        url=normalized_url,
-        host=host,
-        score=score,
-        tier=_tier(score),
-        features=tuple(features),
-    )
-
-
-def _ensure_url(url: str) -> str:
-    text = url.strip()
-    if not text:
-        raise ValueError("URL is required")
-    if "://" not in text:
-        text = "https://" + text
-    return text
-
-
-def _tier(score: int) -> str:
-    if score >= 75:
-        return "Critical"
-    if score >= 50:
-        return "High"
-    if score >= 25:
-        return "Medium"
-    return "Low"
-
-
-def _is_ip_literal(host: str) -> bool:
-    try:
-        ipaddress.ip_address(host)
-        return True
-    except ValueError:
-        return False
-
-
-def _lexical_features(host: str) -> list[RiskFeature]:
-    features: list[RiskFeature] = []
-    if not host:
-        features.append(RiskFeature("host", "missing", 35, "URL does not contain a valid host."))
-        return features
-
-    if "xn--" in host:
-        features.append(RiskFeature("punycode", "present", 25, "Punycode can indicate an internationalized look-alike domain."))
-
-    labels = host.split(".")
-    registered = ".".join(labels[-2:]) if len(labels) >= 2 else host
-    hyphens = registered.count("-")
-    digits = sum(char.isdigit() for char in registered)
-
-    if len(registered) > 35:
-        features.append(RiskFeature("domain_length", str(len(registered)), 12, "Registered domain is unusually long."))
-    elif len(registered) > 25:
-        features.append(RiskFeature("domain_length", str(len(registered)), 6, "Registered domain is moderately long."))
-
-    if hyphens >= 2:
-        features.append(RiskFeature("hyphen_count", str(hyphens), 8, "Registered domain contains multiple hyphens."))
-    if digits >= 2:
-        features.append(RiskFeature("digit_count", str(digits), 8, "Registered domain contains multiple digits."))
-    elif digits == 1:
-        features.append(RiskFeature("digit_count", "1", 4, "Registered domain contains a digit."))
-
-    subdomain_count = max(0, len(labels) - 2)
-    if subdomain_count >= 3:
-        features.append(RiskFeature("subdomain_depth", str(subdomain_count), 10, "URL has deep subdomain nesting."))
-
-    return features
-
-
-def _domain_similarity_feature(host: str, protected_domains: Iterable[str]) -> RiskFeature | None:
-    if not host:
-        return None
-    host_registered = _registered_domain(host)
-    best_domain = ""
-    best_score = 0.0
-    best_distance = 999
-    for domain in protected_domains:
-        normalized = normalize_host(domain)
-        protected_registered = _registered_domain(normalized)
-        if not protected_registered or host_registered == protected_registered:
-            continue
-        ratio = SequenceMatcher(None, host_registered, protected_registered).ratio()
-        distance = _levenshtein(host_registered, protected_registered)
-        if ratio > best_score or (ratio == best_score and distance < best_distance):
-            best_domain = protected_registered
-            best_score = ratio
-            best_distance = distance
-    if not best_domain:
-        return None
-    if best_distance <= 2 or best_score >= 0.86:
-        return RiskFeature(
-            "protected_domain_similarity",
-            f"{best_domain} similarity={best_score:.2f} distance={best_distance}",
-            35,
-            "Domain is very similar to a domain already stored in the vault.",
-        )
-    if best_score >= 0.76:
-        return RiskFeature(
-            "protected_domain_similarity",
-            f"{best_domain} similarity={best_score:.2f} distance={best_distance}",
-            18,
-            "Domain is moderately similar to a domain already stored in the vault.",
-        )
-    return None
-
-
-def _registered_domain(host: str) -> str:
-    labels = normalize_host(host).split(".")
+def registered_domain(hostname: str) -> str:
+    labels = hostname.lower().strip(".").split(".")
     if len(labels) <= 2:
-        return normalize_host(host)
+        return hostname.lower().strip(".")
     return ".".join(labels[-2:])
 
 
-def _levenshtein(left: str, right: str) -> int:
-    if left == right:
+def edit_distance(a: str, b: str) -> int:
+    if a == b:
         return 0
-    if len(left) < len(right):
-        left, right = right, left
-    previous = list(range(len(right) + 1))
-    for i, left_char in enumerate(left, 1):
+    previous = list(range(len(b) + 1))
+    for i, char_a in enumerate(a, start=1):
         current = [i]
-        for j, right_char in enumerate(right, 1):
+        for j, char_b in enumerate(b, start=1):
             insert = current[j - 1] + 1
             delete = previous[j] + 1
-            replace = previous[j - 1] + (left_char != right_char)
+            replace = previous[j - 1] + (char_a != char_b)
             current.append(min(insert, delete, replace))
         previous = current
     return previous[-1]
 
 
-def _tls_features(host: str) -> list[RiskFeature]:
-    features: list[RiskFeature] = []
+def similarity(a: str, b: str) -> float:
+    longer = max(len(a), len(b))
+    if longer == 0:
+        return 0.0
+    return 1 - edit_distance(a, b) / longer
+
+
+def is_ip_literal(hostname: str) -> bool:
     try:
-        cert = _fetch_certificate(host)
-    except ssl.SSLCertVerificationError as exc:
-        return [RiskFeature("tls_verification", "failed", 28, f"TLS verification failed: {exc.verify_message}.")]
-    except OSError as exc:
-        return [RiskFeature("tls_connection", "unavailable", 5, f"TLS certificate could not be checked: {exc.__class__.__name__}.")]
+        ipaddress.ip_address(hostname)
+        return True
+    except ValueError:
+        return False
+
+
+def is_loopback_host(hostname: str) -> bool:
+    if hostname in {"localhost", "localhost.localdomain"}:
+        return True
+    try:
+        return ipaddress.ip_address(hostname).is_loopback
+    except ValueError:
+        return False
+
+
+def collect_tls_features(hostname: str, timeout: float = 2.0) -> tuple[dict[str, float], dict[str, str]]:
+    """Collect small TLS signals without sending credentials or page content."""
+    values = {
+        "tls_unavailable": 0.0,
+        "cert_too_new": 0.0,
+        "cert_expires_soon": 0.0,
+        "cert_invalid": 0.0,
+    }
+    evidence: dict[str, str] = {}
+    context = ssl.create_default_context()
+    try:
+        with socket.create_connection((hostname, 443), timeout=timeout) as raw_socket:
+            with context.wrap_socket(raw_socket, server_hostname=hostname) as tls_socket:
+                cert = tls_socket.getpeercert()
+    except Exception as exc:  # TLS failures are signal, not application failures.
+        values["tls_unavailable"] = 1.0
+        values["cert_invalid"] = 1.0 if isinstance(exc, ssl.SSLError) else 0.0
+        evidence["tls_unavailable"] = f"TLS check failed: {type(exc).__name__}"
+        evidence["cert_invalid"] = "The certificate chain or hostname could not be validated."
+        return values, evidence
 
     now = datetime.now(UTC)
-    not_before = _parse_cert_time(cert.get("notBefore", ""))
-    not_after = _parse_cert_time(cert.get("notAfter", ""))
-
+    not_before = _parse_cert_time(cert.get("notBefore"))
+    not_after = _parse_cert_time(cert.get("notAfter"))
+    if not_before:
+        age_days = max(0, (now - not_before).days)
+        if age_days < 14:
+            values["cert_too_new"] = 1.0
+            evidence["cert_too_new"] = f"Certificate age is about {age_days} days."
     if not_after:
         days_left = (not_after - now).days
-        if days_left < 0:
-            features.append(RiskFeature("certificate_expiry", str(days_left), 30, "TLS certificate is expired."))
-        elif days_left < 14:
-            features.append(RiskFeature("certificate_expiry", str(days_left), 10, "TLS certificate expires soon."))
-        else:
-            features.append(RiskFeature("certificate_expiry", str(days_left), -4, "TLS certificate is currently valid."))
-
-    if not_before:
-        age_days = (now - not_before).days
-        if age_days < 14:
-            features.append(RiskFeature("certificate_age", str(age_days), 15, "TLS certificate was issued very recently."))
-        elif age_days < 45:
-            features.append(RiskFeature("certificate_age", str(age_days), 6, "TLS certificate is relatively new."))
-
-    return features
+        if days_left < 14:
+            values["cert_expires_soon"] = 1.0
+            evidence["cert_expires_soon"] = f"Certificate expires in about {days_left} days."
+    return values, evidence
 
 
-def _fetch_certificate(host: str) -> dict[str, object]:
-    context = ssl.create_default_context()
-    with socket.create_connection((host, 443), timeout=4.0) as sock:
-        with context.wrap_socket(sock, server_hostname=host) as tls_sock:
-            return tls_sock.getpeercert()
-
-
-def _parse_cert_time(value: str) -> datetime | None:
+def _parse_cert_time(value: str | None) -> datetime | None:
     if not value:
         return None
-    try:
-        parsed = datetime.strptime(value, "%b %d %H:%M:%S %Y %Z")
-    except ValueError:
-        return None
-    return parsed.replace(tzinfo=UTC)
+    parsed = parsedate_to_datetime(value)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
+
+
+def assess_url(
+    url: str,
+    protected_domains: Iterable[str] | None = None,
+    *,
+    live_tls: bool = False,
+) -> RiskAssessment:
+    normalized = normalize_url(url)
+    parsed = urlparse(normalized)
+    hostname = (parsed.hostname or "").lower().strip(".")
+    root = registered_domain(hostname)
+    loopback_host = is_loopback_host(hostname)
+    protected = [registered_domain(domain) for domain in (protected_domains or []) if domain]
+    path_text = f"{hostname} {parsed.path} {parsed.query}".lower()
+
+    raw_values: dict[str, float] = {}
+    evidence: dict[str, str] = {}
+    raw_values["no_https"] = 0.0 if parsed.scheme == "https" or loopback_host else 1.0
+    evidence["no_https"] = "Loopback development host." if loopback_host else f"Scheme is {parsed.scheme or 'missing'}."
+    raw_values["ip_literal"] = 0.0 if loopback_host else 1.0 if is_ip_literal(hostname) else 0.0
+    raw_values["punycode"] = 1.0 if "xn--" in hostname else 0.0
+    digit_count = 0 if loopback_host else sum(char.isdigit() for char in hostname)
+    raw_values["digit_ratio"] = 0.0 if loopback_host else min(1.0, (digit_count / max(1, len(hostname))) * 4)
+    evidence["digit_ratio"] = f"{digit_count} digits in hostname."
+    hyphen_count = hostname.count("-")
+    raw_values["hyphen_density"] = min(1.0, hyphen_count / 3)
+    evidence["hyphen_density"] = f"{hyphen_count} hyphen characters."
+    label_count = len([part for part in hostname.split(".") if part])
+    raw_values["subdomain_depth"] = 0.0 if loopback_host else min(1.0, max(0, label_count - 2) / 3)
+    evidence["subdomain_depth"] = "Loopback development host." if loopback_host else f"{max(0, label_count - 2)} subdomain levels before the registered domain."
+    tld = hostname.rsplit(".", 1)[-1] if "." in hostname else ""
+    raw_values["suspicious_tld"] = 0.0 if loopback_host else 1.0 if tld in SUSPICIOUS_TLDS else 0.0
+    evidence["suspicious_tld"] = f"Top-level domain is .{tld}."
+    keyword_hits = sorted(keyword for keyword in LOGIN_KEYWORDS if keyword in path_text)
+    raw_values["login_keyword"] = 1.0 if keyword_hits else 0.0
+    evidence["login_keyword"] = "Keyword hits: " + (", ".join(keyword_hits) if keyword_hits else "none")
+
+    best_similarity = 0.0
+    best_domain = ""
+    brand_subdomain = 0.0
+    for domain in protected:
+        if root == domain or hostname.endswith("." + domain):
+            continue
+        score = similarity(root.replace(".", ""), domain.replace(".", ""))
+        if score > best_similarity:
+            best_similarity = score
+            best_domain = domain
+        brand_token = domain.split(".")[0]
+        if brand_token and brand_token in hostname and root != domain:
+            brand_subdomain = 1.0
+    raw_values["typosquat_similarity"] = max(0.0, min(1.0, (best_similarity - 0.78) / 0.22))
+    evidence["typosquat_similarity"] = (
+        f"Closest protected domain: {best_domain} ({best_similarity:.2f} similarity)."
+        if best_domain
+        else "No protected-domain similarity hit."
+    )
+    raw_values["brand_in_subdomain"] = brand_subdomain
+    evidence["brand_in_subdomain"] = "A protected brand token appears away from the registered domain."
+
+    if live_tls and parsed.scheme == "https" and not is_ip_literal(hostname):
+        tls_values, tls_evidence = collect_tls_features(hostname)
+        raw_values.update(tls_values)
+        evidence.update(tls_evidence)
+    else:
+        raw_values.update(
+            {
+                "tls_unavailable": 0.0,
+                "cert_too_new": 0.0,
+                "cert_expires_soon": 0.0,
+                "cert_invalid": 0.0,
+            }
+        )
+        evidence["tls_unavailable"] = "Live TLS collection disabled for this analysis."
+
+    features: list[RiskFeature] = []
+    logit = INTERCEPT
+    for key, weight in FEATURE_WEIGHTS.items():
+        value = raw_values.get(key, 0.0)
+        contribution = value * weight
+        logit += contribution
+        features.append(
+            RiskFeature(
+                key=key,
+                label=FEATURE_LABELS[key],
+                value=round(value, 4),
+                weight=weight,
+                contribution=round(contribution, 4),
+                evidence=evidence.get(key, ""),
+            )
+        )
+    score = sigmoid(logit)
+    tier = _tier_for(score)
+    explanation = [
+        f"{feature.label}: {feature.evidence}"
+        for feature in sorted(features, key=lambda item: item.contribution, reverse=True)
+        if feature.contribution > 0.05
+    ][:5]
+    if not explanation:
+        explanation = ["No strong local risk signal was found."]
+    return RiskAssessment(
+        url=normalized,
+        hostname=hostname,
+        score=round(score, 4),
+        tier=tier,
+        features=features,
+        explanation=explanation,
+    )
+
+
+def _tier_for(score: float) -> str:
+    if score < 0.25:
+        return "Low"
+    if score < 0.50:
+        return "Medium"
+    if score < 0.75:
+        return "High"
+    return "Critical"
