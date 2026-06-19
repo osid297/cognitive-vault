@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>CognitiveVault</title>
+    <link rel="stylesheet" href="/static/app.css">
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div>
+          <p class="eyebrow">Local prototype</p>
+          <h1>CognitiveVault</h1>
+        </div>
+        <nav class="tabs" aria-label="Sections">
+          <button class="tab active" data-tab="vault">Vault</button>
+          <button class="tab" data-tab="risk">Site Risk</button>
+          <button class="tab" data-tab="fatigue">Cognitive State</button>
+          <button class="tab" data-tab="decision">Decision Matrix</button>
+        </nav>
+        <div class="runtime">
+          <span class="dot"></span>
+          <span id="apiStatus">Checking local API</span>
+        </div>
+      </aside>
+
+      <main class="workspace">
+        <section class="topbar">
+          <div>
+            <p class="eyebrow">Research dashboard</p>
+            <h2 id="sectionTitle">Encrypted Vault</h2>
+          </div>
+          <div class="summary-strip" aria-label="Current summary">
+            <div><span>Vault</span><strong id="summaryVault">demo.vault.json</strong></div>
+            <div><span>Risk</span><strong id="summaryRisk">Not run</strong></div>
+            <div><span>State</span><strong id="summaryState">Routine</strong></div>
+            <div><span>Action</span><strong id="summaryAction">Pending</strong></div>
+          </div>
+        </section>
+
+        <section class="panel tab-panel active" id="panel-vault">
+          <div class="panel-header">
+            <h3>Vault</h3>
+            <button id="listVaultBtn" type="button">Refresh Entries</button>
+          </div>
+          <div class="form-grid two">
+            <label>
+              <span>Vault file</span>
+              <input id="vaultPath" value="demo.vault.json" autocomplete="off">
+            </label>
+            <label>
+              <span>Master password</span>
+              <input id="masterPassword" type="password" autocomplete="current-password">
+            </label>
+          </div>
+          <div class="button-row">
+            <button id="newDemoPathBtn" class="secondary" type="button">New Demo Path</button>
+            <button id="createVaultBtn" type="button">Create Vault</button>
+          </div>
+
+          <hr>
+
+          <div class="form-grid three">
+            <label>
+              <span>Service</span>
+              <input id="service" value="Example Bank">
+            </label>
+            <label>
+              <span>Login URL</span>
+              <input id="credentialUrl" value="https://example.com">
+            </label>
+            <label>
+              <span>Username</span>
+              <input id="username" value="student@example.com">
+            </label>
+            <label>
+              <span>Password</span>
+              <input id="credentialPassword" type="password">
+            </label>
+            <label class="checkline">
+              <input id="generatePassword" type="checkbox" checked>
+              <span>Generate password</span>
+            </label>
+            <label>
+              <span>Notes</span>
+              <input id="notes" placeholder="optional">
+            </label>
+          </div>
+          <div class="button-row">
+            <button id="addCredentialBtn" type="button">Add Credential</button>
+          </div>
+          <div id="vaultResult" class="result"></div>
+        </section>
+
+        <section class="panel tab-panel" id="panel-risk">
+          <div class="panel-header">
+            <h3>Site Risk</h3>
+            <button id="analyzeBtn" type="button">Analyze URL</button>
+          </div>
+          <div class="form-grid two">
+            <label>
+              <span>URL</span>
+              <input id="riskUrl" value="http://examp1e.com/login">
+            </label>
+            <label>
+              <span>Known domains</span>
+              <textarea id="knownDomains" rows="3">example.com</textarea>
+            </label>
+            <label class="checkline">
+              <input id="riskUseVault" type="checkbox">
+              <span>Include vault domains</span>
+            </label>
+            <label class="checkline">
+              <input id="riskNetwork" type="checkbox">
+              <span>Include TLS check</span>
+            </label>
+          </div>
+          <div id="riskResult" class="result"></div>
+        </section>
+
+        <section class="panel tab-panel" id="panel-fatigue">
+          <div class="panel-header">
+            <h3>Cognitive State</h3>
+          </div>
+          <div class="form-grid two">
+            <label>
+              <span>Baseline file</span>
+              <input id="baselinePath" value=".cognitive_vault/fatigue_baseline.json">
+            </label>
+            <label>
+              <span>Phrase</span>
+              <input id="fatiguePhrase" value="secure decisions need patience">
+            </label>
+          </div>
+
+          <div class="sample-row">
+            <div>
+              <button id="startCalibrateBtn" type="button">Start Calibration</button>
+              <input id="calibrateTyped" placeholder="calibration sample" autocomplete="off">
+              <button id="saveCalibrateBtn" type="button">Save Baseline</button>
+            </div>
+            <div>
+              <button id="startAssessBtn" type="button">Start Assessment</button>
+              <input id="assessTyped" placeholder="assessment sample" autocomplete="off">
+              <button id="assessBtn" type="button">Assess State</button>
+            </div>
+          </div>
+          <div id="fatigueResult" class="result"></div>
+        </section>
+
+        <section class="panel tab-panel" id="panel-decision">
+          <div class="panel-header">
+            <h3>Decision Matrix</h3>
+            <button id="decideBtn" type="button">Run Decision</button>
+          </div>
+          <div class="form-grid two">
+            <label>
+              <span>URL</span>
+              <input id="decisionUrl" value="http://examp1e.com/login">
+            </label>
+            <label>
+              <span>Cognitive state</span>
+              <select id="decisionState">
+                <option>Fresh</option>
+                <option selected>Routine</option>
+                <option>Fatigued</option>
+              </select>
+            </label>
+            <label>
+              <span>Known domains</span>
+              <textarea id="decisionDomains" rows="3">example.com</textarea>
+            </label>
+            <div class="stacked-checks">
+              <label class="checkline">
+                <input id="decisionUseVault" type="checkbox">
+                <span>Include vault domains</span>
+              </label>
+              <label class="checkline">
+                <input id="decisionNetwork" type="checkbox">
+                <span>Include TLS check</span>
+              </label>
+            </div>
+          </div>
+          <div id="decisionResult" class="result"></div>
+        </section>
+      </main>
+    </div>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>
