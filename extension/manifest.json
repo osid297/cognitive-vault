@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "CognitiveVault Guardian",
+  "version": "0.2.0",
+  "description": "Prototype extension that asks a local cognitive-risk engine before autofill.",
+  "permissions": ["activeTab", "scripting"],
+  "host_permissions": ["http://127.0.0.1:8765/*", "<all_urls>"],
+  "action": {
+    "default_title": "CognitiveVault",
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
+
